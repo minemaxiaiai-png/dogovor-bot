@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://minemaxiaiai-png.github.io/dogovor-bot/sitemap.xml
