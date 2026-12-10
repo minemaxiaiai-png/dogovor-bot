@@ -38,6 +38,7 @@ function layout({ title, description, prefix = '', canonical = '', jsonLd = null
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:image" content="${prefix}og-image.png">
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
+${config.googleVerification ? `<meta name="google-site-verification" content="${esc(config.googleVerification)}">` : ''}
 <link rel="stylesheet" href="${prefix}style.css">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : ''}
 </head>
@@ -338,6 +339,10 @@ fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
 const ogImage = path.join(HERE, '..', 'promo', 'og-image.png');
 if (fs.existsSync(ogImage)) fs.copyFileSync(ogImage, path.join(DIST, 'og-image.png'));
 fs.writeFileSync(path.join(DIST, 'index.html'), buildIndex());
+if (config.googleVerificationFile) {
+  fs.writeFileSync(path.join(DIST, config.googleVerificationFile), `google-site-verification: ${config.googleVerificationFile}
+`);
+}
 
 for (const doc of templates) {
   fs.writeFileSync(path.join(DIST, 'docs', `${doc.id}.html`), buildDocPage(doc));
