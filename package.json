@@ -1,0 +1,25 @@
+{
+  "name": "dogovor-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram-бот, который собирает готовые юридические документы (PDF + DOCX) с оплатой через Telegram Stars",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node test/e2e.mjs",
+    "site": "node site/build.mjs",
+    "publish": "node site/build.mjs && node site/publish.mjs"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "docx": "^9.16.2",
+    "pdfkit": "^0.21.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "fflate": "^0.8.4",
+    "pdfjs-dist": "^6.5.438"
+  }
+}
