@@ -37,7 +37,7 @@ export function createBot(token) {
           await setup();
           break;
         } catch (e) {
-          console.error(`[setup] попытка ${attempt}: ${e.message}`);
+          console.error(`[setup] спроба ${attempt}: ${e.message}`);
           if (attempt >= 10) throw e;
           await sleep(5000);
         }

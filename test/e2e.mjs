@@ -109,7 +109,7 @@ async function fillDoc(docId, answers, onStep) {
     if (onStep) await onStep(f, s);
     if (f.type === 'choice') await click(`a:${f.key}:${answers[f.key] ?? f.options[0].value}`);
     else if (answers[f.key] === undefined && f.required === false) await click('skip');
-    else await sendText(answers[f.key] ?? 'тестовое значение');
+    else await sendText(answers[f.key] ?? 'тестове значення');
   }
   throw new Error('слишком много шагов');
 }
@@ -125,7 +125,8 @@ function extractZip(body) {
   const s = body.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
   const e = body.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (s < 0 || e < 0) throw new Error('ZIP не найден в теле запроса');
-  return body.subarray(s, e + 22);
+  const end = body.indexOf(Buffer.from('\r\n------'), e + 22);
+  return body.subarray(s, end < 0 ? e + 22 : end);
 }
 
 async function pdfText(buf) {
@@ -162,173 +163,20 @@ async function grabDocs(name) {
   return { pdf, docx };
 }
 
+const hasMessage = (sub) => mock.state.messages.some((m) => (m.text || '').includes(sub));
+
 try {
-  // 1. Старт и бесплатный документ
+  // 1. Старт: сразу меню на украинском, без выбора страны
   await sendText('/start');
-  assert(mock.state.messages.some((m) => m.reply_markup?.inline_keyboard?.length > 0), 'выбор страны показан');
-  assert(getUser(chatId).free_left === 1, 'начислен 1 бесплатный документ');
-  await click('lang:ru');
-  assert(getUser(chatId).lang === 'ru', 'выбран русский язык');
+  assert(hasMessage('документи за 2 хвилини'), 'меню українською');
+  assert(!hasMessage('Оберіть країну'), 'вибору країни більше немає');
+  assert(getUser(chatId).free_left === 1, 'нараховано 1 безкоштовний документ');
+  const menuMsg = mock.state.messages.filter((m) => m.reply_markup?.inline_keyboard).at(-1);
+  assert(!menuMsg.reply_markup.inline_keyboard.flat().some((b) => (b.callback_data || '').startsWith('lang')), 'кнопки вибору країни немає');
+  assert(getTemplate('raspiska') === null, 'російські шаблони недоступні');
+  assert(getTemplate('raspiska-ua') !== null, 'українські шаблони доступні');
 
   const answersA = {
-    city: 'Москва',
-    date: 'сегодня',
-    landlord: 'Иванов Иван Иванович',
-    landlord_pass: 'серия 45 12, № 345678, выдан ОВД Пресненского р-на г. Москвы 12.03.2015, код 770-001',
-    landlord_addr: 'г. Москва, ул. Арбат, д. 5, кв. 3',
-    tenant: 'Петров Пётр Петрович',
-    tenant_pass: 'серия 40 15, № 987654, выдан ОВД Кировского р-на г. Казани 01.02.2018, код 160-002',
-    tenant_addr: 'г. Казань, ул. Баумана, д. 7, кв. 11',
-    address: 'г. Москва, ул. Ленина, д. 10, кв. 25',
-    area: '54',
-    start_date: '01.01.2027',
-    rent: '45000',
-    pay_day: '10',
-    deposit: '45000',
-    property: 'диван, холодильник, стиральная машина, 2 ключа',
-    account: 'карта 2200 7004 1234 5678',
-    extra: 'проживание с животными не допускается',
-  };
-  let s = await fillDoc('arenda-kvartiry', answersA);
-  assert(s.status === 'confirm', 'дошли до проверки');
-  assert(lastMessage().text.includes('45 000 ₽'), 'сумма показана на экране проверки');
-  await click(`go:${s.id}`);
-  let files = await grabDocs('arenda-kvartiry');
-  let p = await pdfText(files.pdf);
-  let d = docxText(files.docx);
-  checkClean(p.text, 'PDF аренды');
-  checkClean(d, 'DOCX аренды');
-  for (const needle of ['ДОГОВОР НАЙМА ЖИЛОГО ПОМЕЩЕНИЯ', 'Иванов Иван Иванович', 'Петров Пётр Петрович', 'сорок пять тысяч', 'АКТ ПРИЁМА-ПЕРЕДАЧИ']) {
-    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
-    assert(d.includes(needle), `DOCX содержит «${needle}»`);
-  }
-  assert(p.numPages >= 3, `PDF занимает ${p.numPages} стр.`);
-  assert(getUser(chatId).free_left === 0, 'бесплатный документ списан');
-
-  // 2. Проверка ввода, «Назад», «Изменить», оплата
-  let testedBadDate = false;
-  let testedBack = false;
-  const answersB = {
-    city: 'Казань',
-    date: '20.12.2026',
-    landlord_type: 'org',
-    landlord: 'ООО «Ромашка»',
-    landlord_inn: '7707083893',
-    landlord_ogrn: '1027700132195',
-    landlord_sign: 'Сидоров Сидор Сидорович, на основании Устава',
-    landlord_addr: 'г. Москва, ул. Тверская, д. 1',
-    tenant_type: 'ip',
-    tenant: 'ИП Кузнецов Алексей Петрович',
-    tenant_inn: '165500123456',
-    tenant_addr: 'г. Казань, ул. Чистопольская, д. 15',
-    address: 'г. Казань, ул. Баумана, д. 20, оф. 5',
-    area: '120',
-    purpose: 'под офис',
-    start_date: '01.01.2027',
-    end_date: '31.12.2027',
-    rent: '120000',
-    pay_day: '5',
-    vat: 'none',
-    deposit: '120000',
-    extra: 'косметический ремонт за счёт арендатора',
-  };
-  s = await fillDoc('arenda-nezhilogo', answersB, async (f) => {
-    if (f.key === 'date' && !testedBadDate) {
-      testedBadDate = true;
-      await sendText('31.02.2027');
-      assert(lastMessage().text.includes('Не понял дату'), 'показана ошибка даты');
-      assert(getActiveSession(chatId).step === fieldPos('arenda-nezhilogo', 'date'), 'остались на том же шаге');
-    }
-    if (f.key === 'purpose' && !testedBack) {
-      testedBack = true;
-      await click('back');
-      assert(getActiveSession(chatId).step === fieldPos('arenda-nezhilogo', 'area'), '«Назад» вернул на предыдущий шаг');
-    }
-  });
-  assert(s.status === 'confirm', 'второй документ заполнен');
-
-  await click('edit');
-  await click('e:rent');
-  assert(getActiveSession(chatId).edit_mode === 1, 'режим правки включён');
-  await sendText('150000');
-  s = getActiveSession(chatId);
-  assert(s.status === 'confirm' && s.answers.rent === 150000, 'ответ изменён и возврат к проверке');
-  assert(lastMessage().text.includes('150 000 ₽'), 'новое значение на экране');
-
-  await click(`go:${s.id}`);
-  await waitFor(() => mock.state.invoices.length === 1, 'счёт отправлен');
-  const inv = mock.state.invoices[0];
-  assert(inv.currency === 'XTR' && inv.prices[0].amount === 120, 'счёт в Stars на 120');
-  assert(inv.payload === `doc:${s.id}`, 'payload счёта указывает на заявку');
-  await pay(inv, 'charge_1');
-  files = await grabDocs('arenda-nezhilogo');
-  p = await pdfText(files.pdf);
-  d = docxText(files.docx);
-  checkClean(p.text, 'PDF аренды нежилого');
-  checkClean(d, 'DOCX аренды нежилого');
-  for (const needle of ['ДОГОВОР АРЕНДЫ НЕЖИЛОГО ПОМЕЩЕНИЯ', 'ООО «Ромашка»', 'ИП Кузнецов Алексей Петрович', 'НДС не облагается', 'сто пятьдесят тысяч']) {
-    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
-    assert(d.includes(needle), `DOCX содержит «${needle}»`);
-  }
-
-  // 3. Повторная оплата того же счёта не выдаёт документ дважды
-  const docsBefore = mock.state.documents.length;
-  const b3 = mock.state.outCount;
-  mock.pushUpdate({
-    message: {
-      message_id: 9500,
-      from,
-      chat,
-      date: Math.floor(Date.now() / 1000),
-      successful_payment: { currency: 'XTR', total_amount: 120, invoice_payload: inv.payload, telegram_payment_charge_id: 'charge_1', provider_payment_charge_id: '' },
-    },
-  });
-  await sleep(400);
-  assert(mock.state.documents.length === docsBefore, 'дубликат платежа не создал документ');
-  void b3;
-
-  // 4. Безлимит
-  await sendText('/pro');
-  await click('buypro');
-  const proInv = mock.state.invoices[1];
-  assert(proInv.payload === 'pro:0' && proInv.prices[0].amount === 390, 'счёт безлимита');
-  await pay(proInv, 'charge_2');
-  assert(getUser(chatId).pro_until > Date.now(), 'безлимит активирован');
-  assert(lastMessage().text.includes('Безлимит подключён'), 'сообщение о подключении');
-
-  // 5. Статистика администратора
-  const admin = { id: 999, first_name: 'Админ', username: 'admin' };
-  const b5 = mock.state.outCount;
-  mock.pushUpdate({ message: { message_id: 9600, from: admin, chat: { id: 999, type: 'private' }, date: Math.floor(Date.now() / 1000), text: '/stats' } });
-  await waitFor(() => mock.state.outCount > b5, 'статистика');
-  assert(lastMessage().text.includes('Выручка: 510 ⭐'), `статистика: ${lastMessage().text}`);
-
-  // 6. Отмена
-  await click('d:arenda-kvartiry');
-  await click('cancel');
-  assert(getActiveSession(chatId) === null, 'сессия закрыта после отмены');
-
-  // 7. Прямая ссылка с сайта сразу открывает нужный документ
-  await sendText('/start doc_raspiska');
-  const deep = getActiveSession(chatId);
-  assert(deep && deep.doc_id === 'raspiska' && deep.status === 'filling', 'deep-link открыл расписку');
-  await click('cancel');
-
-  // 8. Инлайн-режим: карточка с реферальной ссылкой
-  mock.pushUpdate({ inline_query: { id: 'iq1', from, query: 'договор', offset: '' } });
-  await waitFor(() => mock.state.calls.some((c) => c.method === 'answerInlineQuery' && c.payload.inline_query_id === 'iq1'), 'ответ на инлайн-запрос');
-  const iq = mock.state.calls.find((c) => c.method === 'answerInlineQuery');
-  const card = iq.payload.results[0];
-  assert(card.reply_markup.inline_keyboard[0][0].url.includes('ref_1001'), 'в карточке реферальная ссылка');
-  assert(card.input_message_content.message_text.includes('бесплатно'), 'в карточке есть условие про бесплатные документы');
-
-  // 9. Украина: выбор страны и документ по праву Украины
-  useChat(2002, 'Тест UA');
-  await sendText('/start');
-  assert(lastMessage().text.includes('Оберіть країну'), 'новому пользователю показан выбор страны');
-  await click('lang:ua');
-  assert(getUser(2002).lang === 'ua', 'украинский язык сохранён');
-  const uaAnswers = {
     city: 'Київ',
     date: 'сьогодні',
     landlord: 'Іваненко Іван Іванович',
@@ -347,69 +195,189 @@ try {
     account: 'картка 4149 6000 1234 5678',
     extra: 'проживання з тваринами не допускається',
   };
-  const sUa = await fillDoc('arenda-kvartiry-ua', uaAnswers);
-  assert(sUa.status === 'confirm', 'украинский документ заполнен');
-  await click(`go:${sUa.id}`);
-  files = await grabDocs('arenda-kvartiry-ua');
-  p = await pdfText(files.pdf);
-  d = docxText(files.docx);
+  let s = await fillDoc('arenda-kvartiry-ua', answersA);
+  assert(s.status === 'confirm', 'дійшли до перевірки');
+  assert(lastMessage().text.includes('15 000 ₴'), 'сума показана на екрані перевірки');
+  await click(`go:${s.id}`);
+  let files = await grabDocs('arenda-kvartiry-ua');
+  let p = await pdfText(files.pdf);
+  let d = docxText(files.docx);
   checkClean(p.text, 'PDF оренди');
   checkClean(d, 'DOCX оренди');
-  for (const needle of ['ДОГОВІР НАЙМУ ЖИТЛОВОГО ПРИМІЩЕННЯ', 'Іваненко Іван Іванович', 'п’ятнадцять тисяч', 'АКТ ПРИЙМАННЯ-ПЕРЕДАЧІ', 'Сформовано в Telegram-боті']) {
-    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
-    assert(d.includes(needle), `DOCX содержит «${needle}»`);
+  for (const needle of ['ДОГОВІР НАЙМУ ЖИТЛОВОГО ПРИМІЩЕННЯ', 'Іваненко Іван Іванович', 'Петренко Петро Петрович', 'п’ятнадцять тисяч', 'АКТ ПРИЙМАННЯ-ПЕРЕДАЧІ', 'Сформовано в Telegram-боті']) {
+    assert(p.text.includes(needle), `PDF містить «${needle}»`);
+    assert(d.includes(needle), `DOCX містить «${needle}»`);
   }
+  assert(getUser(chatId).free_left === 0, 'безкоштовний документ списано');
   await click('sign');
-  assert(lastMessage().text.includes('ca.diia.gov.ua'), 'инструкция по подписанию показана');
+  assert(lastMessage().text.includes('ca.diia.gov.ua'), 'інструкція щодо підписання показана');
 
-  // 10. Админ-панель, настройки и промокоды
-  const hasMessage = (sub) => mock.state.messages.some((m) => (m.text || '').includes(sub));
-  useChat(3003, 'Обычный');
+  // 2. Перевірка вводу, «Назад», «Змінити», оплата
+  let testedBadDate = false;
+  let testedBack = false;
+  const answersB = {
+    city: 'Львів',
+    date: '20.12.2026',
+    landlord_type: 'tov',
+    landlord: 'ТОВ «Ромашка»',
+    landlord_code: '12345678',
+    landlord_sign: 'Сидоренко Сидір Сидорович, на підставі Статуту',
+    landlord_addr: 'м. Львів, вул. Городоцька, буд. 1',
+    tenant_type: 'fop',
+    tenant: 'ФОП Кузнєцов Олексій Петрович',
+    tenant_code: '1234567890',
+    tenant_addr: 'м. Львів, вул. Шевченка, буд. 7',
+    address: 'м. Львів, вул. Городоцька, буд. 10, оф. 25',
+    area: '120',
+    purpose: 'під офіс',
+    start_date: '01.02.2027',
+    end_date: '31.01.2028',
+    rent: '40000',
+    pay_day: '10',
+    deposit: '40000',
+    extra: 'ремонт за рахунок орендаря',
+  };
+  s = await fillDoc('arenda-nezhilogo-ua', answersB, async (f) => {
+    if (f.key === 'start_date' && !testedBadDate) {
+      testedBadDate = true;
+      await sendText('31.02.2027');
+      assert(lastMessage().text.includes('Не зрозумів дату'), 'показана помилка дати');
+      assert(getActiveSession(chatId).step === fieldPos('arenda-nezhilogo-ua', 'start_date'), 'залишились на тому ж кроці');
+    }
+    if (f.key === 'purpose' && !testedBack) {
+      testedBack = true;
+      await click('back');
+      assert(getActiveSession(chatId).step === fieldPos('arenda-nezhilogo-ua', 'area'), '«Назад» повернув на попередній крок');
+    }
+  });
+  assert(s.status === 'confirm', 'другий документ заповнено');
+
+  await click('edit');
+  await click('e:rent');
+  assert(getActiveSession(chatId).edit_mode === 1, 'режим правки увімкнено');
+  await sendText('150000');
+  s = getActiveSession(chatId);
+  assert(s.status === 'confirm' && s.answers.rent === 150000, 'відповідь змінено і повернено до перевірки');
+  assert(lastMessage().text.includes('150 000 ₴'), 'нове значення на екрані');
+
+  await click(`go:${s.id}`);
+  await waitFor(() => mock.state.invoices.length === 1, 'рахунок надіслано');
+  const inv = mock.state.invoices[0];
+  assert(inv.currency === 'XTR' && inv.prices[0].amount === 120, 'рахунок у Stars на 120');
+  assert(inv.payload === `doc:${s.id}`, 'payload рахунку вказує на заявку');
+  assert(inv.description.includes('/terms'), 'у рахунку є згода з умовами');
+  await pay(inv, 'charge_1');
+  files = await grabDocs('arenda-nezhilogo-ua');
+  p = await pdfText(files.pdf);
+  d = docxText(files.docx);
+  checkClean(p.text, 'PDF оренди нежитлового');
+  checkClean(d, 'DOCX оренди нежитлового');
+  for (const needle of ['ДОГОВІР ОРЕНДИ НЕЖИТЛОВОГО ПРИМІЩЕННЯ', 'ТОВ «Ромашка»', 'ФОП Кузнєцов Олексій Петрович', 'сто п’ятдесят тисяч']) {
+    assert(p.text.includes(needle), `PDF містить «${needle}»`);
+    assert(d.includes(needle), `DOCX містить «${needle}»`);
+  }
+
+  // 3. Повторна оплата того самого рахунку не видає документ двічі
+  const docsBefore = mock.state.documents.length;
+  const b3 = mock.state.outCount;
+  mock.pushUpdate({
+    message: {
+      message_id: 9100,
+      from,
+      chat,
+      date: Math.floor(Date.now() / 1000),
+      successful_payment: { currency: 'XTR', total_amount: 120, invoice_payload: inv.payload, telegram_payment_charge_id: 'charge_1', provider_payment_charge_id: '' },
+    },
+  });
+  await sleep(400);
+  assert(mock.state.documents.length === docsBefore, 'дублікат платежу не створив документ');
+  void b3;
+
+  // 4. Безліміт
+  await sendText('/pro');
+  await click('buypro');
+  const proInv = mock.state.invoices[1];
+  assert(proInv.payload === 'pro:0' && proInv.prices[0].amount === 390, 'рахунок безліміту');
+  await pay(proInv, 'charge_2');
+  assert(getUser(chatId).pro_until > Date.now(), 'безліміт активовано');
+  assert(lastMessage().text.includes('Безліміт підключено'), 'повідомлення про підключення');
+
+  // 5. Статистика адміністратора
+  const admin = { id: 999, first_name: 'Адмін', username: 'admin' };
+  const b5 = mock.state.outCount;
+  mock.pushUpdate({ message: { message_id: 9600, from: admin, chat: { id: 999, type: 'private' }, date: Math.floor(Date.now() / 1000), text: '/stats' } });
+  await waitFor(() => mock.state.outCount > b5, 'статистика');
+  assert(lastMessage().text.includes('Виручка: 510 ⭐'), `статистика: ${lastMessage().text}`);
+
+  // 6. Скасування
+  await click('d:arenda-kvartiry-ua');
+  await click('cancel');
+  assert(getActiveSession(chatId) === null, 'сесію закрито після скасування');
+
+  // 7. Пряме посилання відкриває потрібний документ, російський — недоступний
+  await sendText('/start doc_raspiska-ua');
+  const deep = getActiveSession(chatId);
+  assert(deep && deep.doc_id === 'raspiska-ua' && deep.status === 'filling', 'deep-link відкрив розписку');
+  await click('cancel');
+  await sendText('/start doc_raspiska');
+  assert(lastMessage().text.includes('більше недоступний'), 'російський документ недоступний');
+  await click('d:raspiska');
+  assert(lastMessage().text.includes('більше недоступний'), 'російська кнопка документа недоступна');
+
+  // 8. Інлайн-режим
+  mock.pushUpdate({ inline_query: { id: 'iq1', from, query: 'договір', offset: '' } });
+  await waitFor(() => mock.state.calls.some((c) => c.method === 'answerInlineQuery' && c.payload.inline_query_id === 'iq1'), 'відповідь на інлайн-запит');
+  const iq = mock.state.calls.find((c) => c.method === 'answerInlineQuery');
+  const card = iq.payload.results[0];
+  assert(card.reply_markup.inline_keyboard[0][0].url.includes('ref_1001'), 'у картці реферальне посилання');
+  assert(card.input_message_content.message_text.includes('безкоштовно'), 'у картці є умова про безкоштовні документи');
+
+  // 9. Адмін-панель, налаштування і промокоди
+  useChat(3003, 'Звичайний');
   await sendText('/admin');
-  assert(lastMessage().text.includes('только администратору'), 'обычному пользователю админка недоступна');
+  assert(lastMessage().text.includes('лише адміністратору'), 'звичайному користувачу адмінка недоступна');
 
-  useChat(999, 'Админ');
+  useChat(999, 'Адмін');
   await sendText('/admin');
-  assert(lastMessage().text.includes('Админ-панель'), 'админка открыта');
-  assert(lastMessage().reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'adm:stats'), 'в меню есть статистика');
-
+  assert(lastMessage().text.includes('Адмін-панель'), 'адмінка відкрита');
   await click('adm:stats');
-  assert(lastMessage().text.includes('Пользователей'), 'статистика показана');
+  assert(lastMessage().text.includes('Користувачів'), 'статистика показана');
+  assert(!lastMessage().text.includes('Страна'), 'у статистиці немає країн');
   await click('adm:top');
-  assert(lastMessage().text.includes('Топ документов'), 'топ документов показан');
+  assert(lastMessage().text.includes('Топ документів'), 'топ документів показано');
 
   await click('adm:users');
   await click('adm:find');
   await sendText('1001');
-  assert(lastMessage().text.includes('Бесплатных документов'), 'карточка пользователя открыта');
+  assert(lastMessage().text.includes('Безкоштовних документів'), 'картку користувача відкрито');
 
   const freeBefore = getUser(1001).free_left;
   await click('adm:grant:1001:5');
-  assert(getUser(1001).free_left === freeBefore + 5, 'начислено 5 бесплатных документов');
+  assert(getUser(1001).free_left === freeBefore + 5, 'нараховано 5 безкоштовних документів');
   await click('adm:grantq:1001');
   await sendText('3');
-  assert(getUser(1001).free_left === freeBefore + 8, 'начислено 3 документа своим числом');
+  assert(getUser(1001).free_left === freeBefore + 8, 'нараховано 3 документи своїм числом');
   await click('adm:pro:1001:7');
-  assert(getUser(1001).pro_until > Date.now(), 'выдан безлимит на 7 дней');
+  assert(getUser(1001).pro_until > Date.now(), 'видано безліміт на 7 днів');
   await click('adm:unpro:1001');
-  assert(getUser(1001).pro_until === 0, 'безлимит снят');
+  assert(getUser(1001).pro_until === 0, 'безліміт знято');
   await click('adm:biz:1001:30');
-  assert(getUser(1001).biz_until > Date.now(), 'выдан тариф «Бизнес» на 30 дней');
+  assert(getUser(1001).biz_until > Date.now(), 'видано тариф «Бізнес» на 30 днів');
   await click('adm:unbiz:1001');
-  assert(getUser(1001).biz_until === 0, 'тариф «Бизнес» снят');
+  assert(getUser(1001).biz_until === 0, 'тариф «Бізнес» знято');
   await click('adm:block:1001');
-  assert(getUser(1001).blocked === 1, 'пользователь заблокирован');
+  assert(getUser(1001).blocked === 1, 'користувача заблоковано');
   await click('adm:block:1001');
-  assert(getUser(1001).blocked === 0, 'пользователь разблокирован');
+  assert(getUser(1001).blocked === 0, 'користувача розблоковано');
   await click('adm:zero:1001');
-  assert(getUser(1001).free_left === 0, 'бесплатные документы обнулены');
+  assert(getUser(1001).free_left === 0, 'безкоштовні документи обнулено');
 
   await click('adm:menu');
   await click('adm:set');
-  assert(lastMessage().text.includes('Цена документа: 120 ⭐'), 'настройки показаны');
+  assert(lastMessage().text.includes('Ціна документа: 120 ⭐'), 'налаштування показано');
   await click('adm:sk:price_doc');
   await sendText('60');
-  assert(lastMessage().text.includes('Цена документа: 60 ⭐'), 'цена документа изменена');
+  assert(lastMessage().text.includes('Ціна документа: 60 ⭐'), 'ціну документа змінено');
 
   await click('adm:promo');
   await click('adm:pnew');
@@ -417,83 +385,83 @@ try {
   await click('adm:pk:docs');
   await sendText('3');
   await sendText('2');
-  assert(lastMessage().text.includes('TESTCODE'), 'промокод создан');
+  assert(lastMessage().text.includes('TESTCODE'), 'промокод створено');
 
   await click('adm:bcast');
   await click('adm:bc:all');
-  await sendText('Тестовая рассылка');
+  await sendText('Тестова розсилка');
   await click('adm:bsend');
-  await waitFor(() => hasMessage('Рассылка отправлена'), 'отчёт о рассылке');
-  assert(hasMessage('Рассылка отправлена'), 'рассылка отправлена');
+  await waitFor(() => hasMessage('Розсилку відправлено'), 'звіт про розсилку');
+  assert(hasMessage('Розсилку відправлено'), 'розсилку відправлено');
 
   await click('adm:pay');
   const docsBeforeCsv = mock.state.documents.length;
   await click('adm:csv');
-  await waitFor(() => mock.state.documents.length > docsBeforeCsv, 'CSV отправлен');
+  await waitFor(() => mock.state.documents.length > docsBeforeCsv, 'CSV надіслано');
   await click('adm:refund');
   await sendText('charge_1');
-  assert(lastMessage().text.includes('Возврат оформлен'), 'возврат оформлен');
-  assert(getPayment('charge_1').refunded === 1, 'платёж помечен возвращённым');
+  assert(lastMessage().text.includes('Повернення оформлено'), 'повернення оформлено');
+  assert(getPayment('charge_1').refunded === 1, 'платіж позначено поверненим');
 
-  useChat(3003, 'Обычный');
+  useChat(3003, 'Звичайний');
   const base3003 = getUser(3003).free_left;
   await sendText('/promo TESTCODE');
-  assert(lastMessage().text.includes('Промокод активирован'), 'промокод активирован');
-  assert(getUser(3003).free_left === base3003 + 3, 'начислено 3 документа по промокоду');
+  assert(lastMessage().text.includes('Промокод активовано'), 'промокод активовано');
+  assert(getUser(3003).free_left === base3003 + 3, 'нараховано 3 документи за промокодом');
   await sendText('/promo TESTCODE');
-  assert(lastMessage().text.includes('уже использовал'), 'повторное использование запрещено');
+  assert(lastMessage().text.includes('вже використав'), 'повторне використання заборонено');
 
-  useChat(4004, 'Новый');
+  useChat(4004, 'Новий');
   await sendText('/start promo_TESTCODE');
-  assert(hasMessage('Промокод активирован'), 'промокод по ссылке активирован');
-  useChat(5005, 'Лимит');
+  assert(hasMessage('Промокод активовано'), 'промокод за посиланням активовано');
+  useChat(5005, 'Ліміт');
   await sendText('/promo TESTCODE');
-  assert(lastMessage().text.includes('истёк'), 'лимит использований промокода работает');
+  assert(lastMessage().text.includes('Строк дії промокоду минув'), 'ліміт використань промокоду працює');
 
   const raspiska = {
-    city: 'Москва',
-    date: 'сегодня',
-    author: 'Иванов Иван Иванович',
-    author_pass: 'серия 45 12, № 345678',
-    author_addr: 'г. Москва, ул. Ленина, д. 1',
-    giver: 'Петров Пётр Петрович',
+    city: 'Київ',
+    date: 'сьогодні',
+    author: 'Іваненко Іван Іванович',
+    author_pass: 'серія КА, № 123456, виданий Шевченківським РВ ГУ ДМС у м. Києві 12.03.2015',
+    author_addr: 'м. Київ, вул. Хрещатик, буд. 1',
+    giver: 'Петренко Петро Петрович',
     amount: '1000',
   };
   useChat(1001, 'Тест');
   const invoicesBefore = mock.state.invoices.length;
-  const sPrice = await fillDoc('raspiska', raspiska);
+  const sPrice = await fillDoc('raspiska-ua', raspiska);
   await click('go:' + sPrice.id);
-  await waitFor(() => mock.state.invoices.length === invoicesBefore + 1, 'счёт по новой цене');
-  assert(mock.state.invoices.at(-1).prices[0].amount === 60, 'счёт выставлен по новой цене');
+  await waitFor(() => mock.state.invoices.length === invoicesBefore + 1, 'рахунок за новою ціною');
+  assert(mock.state.invoices.at(-1).prices[0].amount === 60, 'рахунок виставлено за новою ціною');
 
-  useChat(999, 'Админ');
+  useChat(999, 'Адмін');
   const docsAdm = mock.state.documents.length;
-  const sAdm = await fillDoc('raspiska', raspiska);
-  assert(lastMessage().text.includes('безлимит навсегда'), 'админу показан вечный безлимит');
+  const sAdm = await fillDoc('raspiska-ua', raspiska);
+  assert(lastMessage().text.includes('безліміт назавжди'), 'адміну показано вічний безліміт');
   await click('go:' + sAdm.id);
-  await waitFor(() => mock.state.documents.length >= docsAdm + 2, 'админ получил документ');
-  assert(mock.state.invoices.length === invoicesBefore + 1, 'админу счёт не выставляется');
+  await waitFor(() => mock.state.documents.length >= docsAdm + 2, 'адмін отримав документ');
+  assert(mock.state.invoices.length === invoicesBefore + 1, 'адміну рахунок не виставляється');
 
-  // 11. Документы для учителей и бухгалтеров
-  useChat(6006, 'Учитель');
-  const sVac = await fillDoc('zayavlenie-o-predostavlenii-otpuska', {
-    employer: 'Директору ГБОУ «Школа № 1» Иванову И.И.',
-    applicant: 'Петрова Мария Сергеевна',
+  // 10. Документи для вчителів і бухгалтерів
+  useChat(6006, 'Вчитель');
+  const sVac = await fillDoc('zayava-pro-vidpustku-ua', {
+    employer: 'Директору ЗЗСО «Школа № 1» Іваненку І.І.',
+    applicant: 'Петренко Марія Сергіївна',
     vacation_type: 'annual',
     start_date: '01.07.2026',
     end_date: '14.07.2026',
     date: '20.06.2026',
   });
-  assert(sVac.status === 'confirm', 'заявление на отпуск заполнено');
+  assert(sVac.status === 'confirm', 'заяву на відпустку заповнено');
   await click('go:' + sVac.id);
-  files = await grabDocs('zayavlenie-na-otpusk');
+  files = await grabDocs('zayava-pro-vidpustku-ua');
   p = await pdfText(files.pdf);
   d = docxText(files.docx);
-  checkClean(p.text, 'PDF заявления на отпуск');
-  checkClean(d, 'DOCX заявления на отпуск');
-  for (const needle of ['ЗАЯВЛЕНИЕ', 'ежегодный оплачиваемый отпуск', '14 календарных дней', 'Петрова Мария Сергеевна']) {
-    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
-    assert(d.includes(needle), `DOCX содержит «${needle}»`);
+  checkClean(p.text, 'PDF заяви на відпустку');
+  checkClean(d, 'DOCX заяви на відпустку');
+  for (const needle of ['ЗАЯВА', 'щорічну основну оплачувану відпустку', '14 календарних днів', 'Петренко Марія Сергіївна']) {
+    assert(p.text.includes(needle), `PDF містить «${needle}»`);
+    assert(d.includes(needle), `DOCX містить «${needle}»`);
   }
 
   useChat(7007, 'Бухгалтер');
@@ -515,45 +483,41 @@ try {
   checkClean(p.text, 'PDF акту');
   checkClean(d, 'DOCX акту');
   for (const needle of ['АКТ НАДАНИХ ПОСЛУГ', 'ФОП Іваненко Іван Іванович', '12 000 (дванадцять тисяч) гривень']) {
-    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
-    assert(d.includes(needle), `DOCX содержит «${needle}»`);
+    assert(p.text.includes(needle), `PDF містить «${needle}»`);
+    assert(d.includes(needle), `DOCX містить «${needle}»`);
   }
 
-  // 12. Тариф «Бизнес»: покупка и документы без подписи бота
-  useChat(9010, 'Новый бухгалтер');
+  // 11. Тариф «Бізнес»: посилання, покупка і документи без підпису бота
+  useChat(9010, 'Новий бухгалтер');
   await sendText('/start biz');
-  assert(lastMessage().text.includes('Оберіть країну'), 'новому клиенту по ссылке ?start=biz показан выбор страны');
-  await click('lang:ua');
-  assert(lastMessage().text.includes('Бізнес'), 'после выбора страны открыт экран тарифов');
-  assert(lastMessage().reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'buybiz'), 'есть кнопка покупки «Бизнес»');
+  assert(lastMessage().text.includes('Бізнес'), 'за посиланням ?start=biz відкрито екран тарифів');
+  assert(lastMessage().reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'buybiz'), 'є кнопка покупки «Бізнес»');
 
   useChat(9009, 'Бухгалтер');
-  await sendText('/start');
-  await click('lang:ru');
   await sendText('/pro');
-  assert(lastMessage().text.includes('Бизнес'), 'тариф «Бизнес» показан');
+  assert(lastMessage().text.includes('Бізнес'), 'тариф «Бізнес» показано');
   await click('buybiz');
   const bizInv = mock.state.invoices.at(-1);
-  assert(bizInv.payload === 'biz:0' && bizInv.prices[0].amount === 299, 'счёт тарифа «Бизнес»');
+  assert(bizInv.payload === 'biz:0' && bizInv.prices[0].amount === 299, 'рахунок тарифу «Бізнес»');
   await pay(bizInv, 'charge_biz');
-  assert(getUser(9009).biz_until > Date.now(), 'тариф «Бизнес» активирован');
-  const sBiz = await fillDoc('raspiska', raspiska);
+  assert(getUser(9009).biz_until > Date.now(), 'тариф «Бізнес» активовано');
+  const sBiz = await fillDoc('raspiska-ua', raspiska);
   await click('go:' + sBiz.id);
   files = await grabDocs('raspiska-biz');
   p = await pdfText(files.pdf);
   d = docxText(files.docx);
-  assert(!p.text.includes('Сформировано'), 'PDF без подписи бота');
-  assert(!d.includes('Сформировано'), 'DOCX без подписи бота');
+  assert(!p.text.includes('Сформовано'), 'PDF без підпису бота');
+  assert(!d.includes('Сформовано'), 'DOCX без підпису бота');
 
-  // 13. Поддержка: /support и /paysupport передают обращение администратору
-  useChat(8008, 'Клиент');
+  // 12. Підтримка: /support і /paysupport передають звернення адміністратору
+  useChat(8008, 'Клієнт');
   await sendText('/paysupport');
-  assert(lastMessage().text.includes('Поддержка'), '/paysupport отвечает');
+  assert(lastMessage().text.includes('Підтримка'), '/paysupport відповідає');
   const msgsBefore = mock.state.messages.length;
-  await sendText('Документ не пришёл, верните оплату');
-  assert(lastMessage().text.includes('передано в поддержку'), 'клиент получил подтверждение');
-  const toAdmin = mock.state.messages.slice(msgsBefore).find((m) => m.chat.id === 999 && (m.text || '').includes('Документ не пришёл'));
-  assert(toAdmin, 'обращение дошло администратору');
+  await sendText('Документ не прийшов, поверніть оплату');
+  assert(lastMessage().text.includes('передано в підтримку'), 'клієнт отримав підтвердження');
+  const toAdmin = mock.state.messages.slice(msgsBefore).find((m) => m.chat.id === 999 && (m.text || '').includes('Документ не прийшов'));
+  assert(toAdmin, 'звернення дійшло адміністратору');
 
   console.log(`OK — проверок пройдено: ${checks}`);
   console.log(`Файлы: ${OUT}`);

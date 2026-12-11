@@ -38,10 +38,10 @@ const esc = escapeHtml;
 const B = (text, data) => ({ text, callback_data: data });
 const kb = (rows) => ({ inline_keyboard: rows });
 const BACK = [B('◀️ В меню', 'adm:menu')];
-const CANCEL = (to) => [B('❌ Отмена', to)];
+const CANCEL = (to) => [B('❌ Скасувати', to)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SET_LABELS = { price_doc: 'цена документа', price_pro: 'цена безлимита', price_biz: 'цена тарифа «Бизнес»', free_docs: 'бесплатных документов новым' };
-const KIND_LABELS = { doc: 'документ', pro: 'безлимит', biz: 'бизнес' };
+const SET_LABELS = { price_doc: 'ціна документа', price_pro: 'ціна безліміту', price_biz: 'ціна тарифу «Бізнес»', free_docs: 'безкоштовних документів новим' };
+const KIND_LABELS = { doc: 'документ', pro: 'безліміт', biz: 'бізнес' };
 
 let tg = null;
 let botUsername = '';
@@ -54,14 +54,14 @@ export function initAdmin(ctx) {
 export const isAdmin = (chatId) => config.adminIds.includes(chatId);
 
 export const adminCommands = () => [
-  { command: 'admin', description: 'Админ-панель' },
+  { command: 'admin', description: 'Адмін-панель' },
   { command: 'stats', description: 'Статистика' },
-  { command: 'broadcast', description: 'Рассылка' },
-  { command: 'refund', description: 'Возврат платежа' },
+  { command: 'broadcast', description: 'Розсилка' },
+  { command: 'refund', description: 'Повернення платежу' },
 ];
 
-const fmtDate = (ts) => new Date(ts).toLocaleDateString('ru-RU');
-const fmtDateTime = (ts) => new Date(ts).toLocaleString('ru-RU');
+const fmtDate = (ts) => new Date(ts).toLocaleDateString('uk-UA');
+const fmtDateTime = (ts) => new Date(ts).toLocaleString('uk-UA');
 
 function randomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -87,12 +87,12 @@ export async function showAdminMenu(chatId, mid = null) {
   const active = getActiveSession(chatId);
   if (active) updateSession(active.id, { status: 'cancelled' });
   const rows = [
-    [B('📊 Статистика', 'adm:stats'), B('👥 Пользователи', 'adm:users')],
-    [B('📢 Рассылка', 'adm:bcast'), B('💳 Платежи', 'adm:pay')],
-    [B('🎟 Промокоды', 'adm:promo'), B('⚙️ Настройки', 'adm:set')],
-    [B('🧾 Логи', 'adm:logs'), B('❌ Закрыть', 'adm:close')],
+    [B('📊 Статистика', 'adm:stats'), B('👥 Користувачі', 'adm:users')],
+    [B('📢 Розсилка', 'adm:bcast'), B('💳 Платежі', 'adm:pay')],
+    [B('🎟 Промокоди', 'adm:promo'), B('⚙️ Налаштування', 'adm:set')],
+    [B('🧾 Логи', 'adm:logs'), B('❌ Закрити', 'adm:close')],
   ];
-  await edit(chatId, mid, '🛠 <b>Админ-панель</b>\n\nВыбери раздел:', kb(rows));
+  await edit(chatId, mid, '🛠 <b>Адмін-панель</b>\n\nОберіть розділ:', kb(rows));
 }
 
 async function showStats(chatId, mid) {
@@ -100,60 +100,58 @@ async function showStats(chatId, mid) {
   const conv = st.started ? ((st.paidSessions / st.started) * 100).toFixed(1) : '0';
   const text =
     '<b>📊 Статистика</b>\n\n' +
-    `Пользователей: ${st.users} (за сутки +${st.usersToday}, за неделю +${st.usersWeek})\n` +
-    `Страна: РФ ${st.lang.ru}, Украина ${st.lang.ua}\n` +
-    `Документов выдано: ${st.docsDone} (за сутки ${st.docsToday})\n` +
-    `Платежей: ${st.payments}, выручка ${st.revenue} ⭐ (за сутки ${st.revenueToday} ⭐)\n` +
-    `Активных безлимитов: ${st.proUsers}, тариф «Бизнес»: ${st.bizUsers}, заблокировано: ${st.blocked}\n\n` +
+    `Користувачів: ${st.users} (за добу +${st.usersToday}, за тиждень +${st.usersWeek})\n` +
+    `Документів видано: ${st.docsDone} (за добу ${st.docsToday})\n` +
+    `Платежів: ${st.payments}, виручка ${st.revenue} ⭐ (за добу ${st.revenueToday} ⭐)\n` +
+    `Активних безлімітів: ${st.proUsers}, тариф «Бізнес»: ${st.bizUsers}, заблоковано: ${st.blocked}\n\n` +
     '<b>Воронка</b>\n' +
-    `Начато заполнений: ${st.started}\nВыдано бесплатно: ${st.freeSessions}\nОплачено: ${st.paidSessions} (${conv}% от начатых)`;
-  await edit(chatId, mid, text, kb([[B('🔄 Обновить', 'adm:stats'), B('🏆 Топ документов', 'adm:top')], BACK]));
+    `Почато заповнень: ${st.started}\nВидано безкоштовно: ${st.freeSessions}\nОплачено: ${st.paidSessions} (${conv}% від початих)`;
+  await edit(chatId, mid, text, kb([[B('🔄 Оновити', 'adm:stats'), B('🏆 Топ документів', 'adm:top')], BACK]));
 }
 
 async function showTop(chatId, mid) {
   const rows = adminStats().topDocs;
-  const lines = rows.length ? rows.map((r, i) => `${i + 1}. ${esc(getTemplate(r.doc_id)?.title || r.doc_id)} — ${r.n}`) : ['Пока нет выданных документов.'];
-  await edit(chatId, mid, `<b>🏆 Топ документов</b>\n\n${lines.join('\n')}`, kb([[B('◀️ К статистике', 'adm:stats')], BACK]));
+  const lines = rows.length ? rows.map((r, i) => `${i + 1}. ${esc(getTemplate(r.doc_id)?.title || r.doc_id)} — ${r.n}`) : ['Поки немає виданих документів.'];
+  await edit(chatId, mid, `<b>🏆 Топ документів</b>\n\n${lines.join('\n')}`, kb([[B('◀️ До статистики', 'adm:stats')], BACK]));
 }
 
 async function showUsers(chatId, mid) {
   const recent = recentUsers(10);
-  const rows = recent.map((u) => [B(`${u.first_name || 'Без имени'}${u.username ? ` @${u.username}` : ''} · ${u.id}`.slice(0, 40), `adm:u:${u.id}`)]);
-  rows.push([B('🔍 Найти по ID или @username', 'adm:find')]);
+  const rows = recent.map((u) => [B(`${u.first_name || 'Без імені'}${u.username ? ` @${u.username}` : ''} · ${u.id}`.slice(0, 40), `adm:u:${u.id}`)]);
+  rows.push([B('🔍 Знайти за ID або @username', 'adm:find')]);
   rows.push(BACK);
-  await edit(chatId, mid, '<b>👥 Пользователи</b>\n\nНайди по ID или @username либо выбери из последних:', kb(rows));
+  await edit(chatId, mid, '<b>👥 Користувачі</b>\n\nЗнайдіть за ID або @username або оберіть з останніх:', kb(rows));
 }
 
 async function showUser(chatId, mid, id) {
   const u = getUser(id);
-  if (!u) return edit(chatId, mid, 'Пользователь не найден.', kb([BACK]));
+  if (!u) return edit(chatId, mid, 'Користувача не знайдено.', kb([BACK]));
   const sum = userSummary(id);
   const text =
-    `<b>👤 ${esc(u.first_name || 'Без имени')}</b>${u.username ? ` @${esc(u.username)}` : ''}\n` +
-    `ID: <code>${u.id}</code>\nСтрана: ${u.lang === 'ua' ? 'Украина' : 'РФ'}\nРегистрация: ${fmtDate(u.created_at)}\n` +
-    `Бесплатных документов: ${u.free_left}\nБезлимит: ${u.pro_until > Date.now() ? `до ${fmtDate(u.pro_until)}` : 'нет'}\n` +
-    `Бизнес: ${u.biz_until > Date.now() ? `до ${fmtDate(u.biz_until)}` : 'нет'}\n` +
-    `Документов получено: ${sum.docs}\nОплат: ${sum.payments} на ${sum.revenue} ⭐\nПригласил: ${sum.refs}\n` +
-    (u.blocked ? '⛔ Заблокирован\n' : '');
+    `<b>👤 ${esc(u.first_name || 'Без імені')}</b>${u.username ? ` @${esc(u.username)}` : ''}\n` +
+    `ID: <code>${u.id}</code>\nРеєстрація: ${fmtDate(u.created_at)}\n` +
+    `Безкоштовних документів: ${u.free_left}\nБезліміт: ${u.pro_until > Date.now() ? `до ${fmtDate(u.pro_until)}` : 'немає'}\n` +
+    `Бізнес: ${u.biz_until > Date.now() ? `до ${fmtDate(u.biz_until)}` : 'немає'}\n` +
+    `Документів отримано: ${sum.docs}\nОплат: ${sum.payments} на ${sum.revenue} ⭐\nЗапросив: ${sum.refs}\n` +
+    (u.blocked ? '⛔ Заблоковано\n' : '');
   const rows = [
-    [B('+1 документ', `adm:grant:${id}:1`), B('+5', `adm:grant:${id}:5`), B('Своё число', `adm:grantq:${id}`)],
-    [B('Безлимит 7 дн.', `adm:pro:${id}:7`), B('30 дн.', `adm:pro:${id}:30`), B('365 дн.', `adm:pro:${id}:365`)],
-    [B('Свой срок', `adm:proq:${id}`), B('Снять безлимит', `adm:unpro:${id}`)],
-    [B('💼 Бизнес 30 дн.', `adm:biz:${id}:30`), B('Свой срок', `adm:bizq:${id}`), B('Снять бизнес', `adm:unbiz:${id}`)],
-    [B('Обнулить бесплатные', `adm:zero:${id}`), B(u.blocked ? 'Разблокировать' : 'Заблокировать', `adm:block:${id}`)],
-    [B('✉️ Написать', `adm:msg:${id}`), B('◀️ К пользователям', 'adm:users')],
+    [B('+1 документ', `adm:grant:${id}:1`), B('+5', `adm:grant:${id}:5`), B('Своє число', `adm:grantq:${id}`)],
+    [B('Безліміт 7 дн.', `adm:pro:${id}:7`), B('30 дн.', `adm:pro:${id}:30`), B('365 дн.', `adm:pro:${id}:365`)],
+    [B('Свій термін', `adm:proq:${id}`), B('Зняти безліміт', `adm:unpro:${id}`)],
+    [B('💼 Бізнес 30 дн.', `adm:biz:${id}:30`), B('Свій термін', `adm:bizq:${id}`), B('Зняти бізнес', `adm:unbiz:${id}`)],
+    [B('Обнулити безкоштовні', `adm:zero:${id}`), B(u.blocked ? 'Розблокувати' : 'Заблокувати', `adm:block:${id}`)],
+    [B('✉️ Написати', `adm:msg:${id}`), B('◀️ До користувачів', 'adm:users')],
   ];
   await edit(chatId, mid, text, kb(rows));
 }
 
 async function showBroadcast(chatId, mid) {
   const rows = [
-    [B(`Всем (${segmentCount('all')})`, 'adm:bc:all'), B(`РФ (${segmentCount('ru')})`, 'adm:bc:ru')],
-    [B(`Украина (${segmentCount('ua')})`, 'adm:bc:ua'), B(`Платным (${segmentCount('paid')})`, 'adm:bc:paid')],
-    [B(`С безлимитом (${segmentCount('pro')})`, 'adm:bc:pro'), B(`С тарифом «Бизнес» (${segmentCount('biz')})`, 'adm:bc:biz')],
+    [B(`Усім (${segmentCount('all')})`, 'adm:bc:all'), B(`Платним (${segmentCount('paid')})`, 'adm:bc:paid')],
+    [B(`З безлімітом (${segmentCount('pro')})`, 'adm:bc:pro'), B(`З тарифом «Бізнес» (${segmentCount('biz')})`, 'adm:bc:biz')],
     BACK,
   ];
-  await edit(chatId, mid, '<b>📢 Рассылка</b>\n\nКому отправим?', kb(rows));
+  await edit(chatId, mid, '<b>📢 Розсилка</b>\n\nКому відправимо?', kb(rows));
 }
 
 async function runBroadcast(chatId, mid, st) {
@@ -170,7 +168,7 @@ async function runBroadcast(chatId, mid, st) {
     }
     await sleep(40);
   }
-  await edit(chatId, mid, `✅ Рассылка отправлена: ${sent} из ${ids.length}.`, kb([BACK]));
+  await edit(chatId, mid, `✅ Розсилку відправлено: ${sent} з ${ids.length}.`, kb([BACK]));
 }
 
 async function showPayments(chatId, mid) {
@@ -178,32 +176,32 @@ async function showPayments(chatId, mid) {
   const lines = rows.length
     ? rows.map(
         (p) =>
-          `${fmtDateTime(p.created_at)} · ${p.username ? `@${esc(p.username)}` : p.chat_id} · ${KIND_LABELS[p.kind] || p.kind} · ${p.amount} ⭐${p.refunded ? ' (возврат)' : ''}`,
+          `${fmtDateTime(p.created_at)} · ${p.username ? `@${esc(p.username)}` : p.chat_id} · ${KIND_LABELS[p.kind] || p.kind} · ${p.amount} ⭐${p.refunded ? ' (повернення)' : ''}`,
       )
-    : ['Платежей пока нет.'];
-  await edit(chatId, mid, `<b>💳 Последние платежи</b>\n\n${lines.join('\n')}`, kb([[B('↩️ Возврат', 'adm:refund'), B('📥 CSV', 'adm:csv')], BACK]));
+    : ['Платежів поки немає.'];
+  await edit(chatId, mid, `<b>💳 Останні платежі</b>\n\n${lines.join('\n')}`, kb([[B('↩️ Повернення', 'adm:refund'), B('📥 CSV', 'adm:csv')], BACK]));
 }
 
 async function sendCsv(chatId) {
   const rows = allPayments();
-  const header = 'Дата;ID;Username;Тип;Сумма;Charge ID;Возврат';
+  const header = 'Дата;ID;Username;Тип;Сума;Charge ID;Повернення';
   const lines = rows.map((p) =>
-    [fmtDateTime(p.created_at), p.chat_id, p.username || '', KIND_LABELS[p.kind] || p.kind, p.amount, p.charge_id, p.refunded ? 'да' : 'нет'].join(';'),
+    [fmtDateTime(p.created_at), p.chat_id, p.username || '', KIND_LABELS[p.kind] || p.kind, p.amount, p.charge_id, p.refunded ? 'так' : 'ні'].join(';'),
   );
   const csv = `\uFEFF${[header, ...lines].join('\r\n')}\r\n`;
   await tg.sendDocument(chatId, Buffer.from(csv, 'utf8'), `payments_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv', {
-    caption: `Платежей: ${rows.length}`,
+    caption: `Платежів: ${rows.length}`,
   });
 }
 
 async function showSettings(chatId, mid) {
   const text =
-    '<b>⚙️ Настройки</b>\n\n' +
-    `Цена документа: ${priceDoc()} ⭐\nЦена безлимита: ${pricePro()} ⭐\nЦена тарифа «Бизнес»: ${priceBiz()} ⭐\nБесплатных документов новым: ${freeDocs()}\nСрок безлимита: ${config.proDays} дней\nСрок тарифа «Бизнес»: ${config.bizDays} дней\n\n` +
-    'Нажми на параметр, чтобы изменить. Цены на сайте обновляются после <code>npm run publish</code>.';
+    '<b>⚙️ Налаштування</b>\n\n' +
+    `Ціна документа: ${priceDoc()} ⭐\nЦіна безліміту: ${pricePro()} ⭐\nЦіна тарифу «Бізнес»: ${priceBiz()} ⭐\nБезкоштовних документів новим: ${freeDocs()}\nТермін безліміту: ${config.proDays} днів\nТермін тарифу «Бізнес»: ${config.bizDays} днів\n\n` +
+    'Натисніть на параметр, щоб змінити. Ціни на сайті оновлюються після <code>npm run publish</code>.';
   const rows = [
-    [B('Цена документа', 'adm:sk:price_doc'), B('Цена безлимита', 'adm:sk:price_pro')],
-    [B('Цена «Бизнес»', 'adm:sk:price_biz'), B('Бесплатных новым', 'adm:sk:free_docs')],
+    [B('Ціна документа', 'adm:sk:price_doc'), B('Ціна безліміту', 'adm:sk:price_pro')],
+    [B('Ціна «Бізнес»', 'adm:sk:price_biz'), B('Безкоштовних новим', 'adm:sk:free_docs')],
     BACK,
   ];
   await edit(chatId, mid, text, kb(rows));
@@ -213,18 +211,18 @@ async function showPromos(chatId, mid) {
   const rows = listPromos();
   const lines = rows.length
     ? rows.map((p) => `${p.active ? '🟢' : '⚪'} <code>${esc(p.code)}</code> — ${p.kind === 'docs' ? `${p.amount} док.` : `${p.amount} дн.`} · исп. ${p.uses}${p.max_uses ? `/${p.max_uses}` : ''}`)
-    : ['Промокодов пока нет.'];
+    : ['Промокодів поки немає.'];
   const kbRows = rows
     .filter((p) => p.active)
     .slice(0, 6)
-    .map((p) => [B(`Отключить ${p.code}`, `adm:poff:${p.code}`)]);
-  kbRows.push([B('➕ Создать промокод', 'adm:pnew')]);
+    .map((p) => [B(`Вимкнути ${p.code}`, `adm:poff:${p.code}`)]);
+  kbRows.push([B('➕ Створити промокод', 'adm:pnew')]);
   kbRows.push(BACK);
-  await edit(chatId, mid, `<b>🎟 Промокоды</b>\n\n${lines.join('\n')}`, kb(kbRows));
+  await edit(chatId, mid, `<b>🎟 Промокоди</b>\n\n${lines.join('\n')}`, kb(kbRows));
 }
 
 async function showLogs(chatId, mid) {
-  let body = 'Ошибок нет.';
+  let body = 'Помилок немає.';
   try {
     const lines = fs
       .readFileSync(path.join(config.root, 'bot.err.log'), 'utf8')
@@ -234,9 +232,9 @@ async function showLogs(chatId, mid) {
       .slice(-15);
     if (lines.length) body = `<code>${esc(lines.join('\n').slice(-3000))}</code>`;
   } catch {
-    body = 'Файл логов не найден.';
+    body = 'Файл логів не знайдено.';
   }
-  await edit(chatId, mid, `<b>🧾 Последние ошибки</b>\n\n${body}`, kb([[B('🔄 Обновить', 'adm:logs')], BACK]));
+  await edit(chatId, mid, `<b>🧾 Останні помилки</b>\n\n${body}`, kb([[B('🔄 Оновити', 'adm:logs')], BACK]));
 }
 
 export async function onAdminCallback(cq) {
@@ -259,7 +257,7 @@ export async function onAdminCallback(cq) {
       return showUsers(chatId, mid);
     case 'find':
       setAdminState(chatId, 'find_user', { msgId: mid });
-      return edit(chatId, mid, 'Отправь ID или @username пользователя.', kb([CANCEL('adm:users')]));
+      return edit(chatId, mid, 'Надішліть ID або @username користувача.', kb([CANCEL('adm:users')]));
     case 'u':
       return showUser(chatId, mid, Number(a1));
     case 'grant':
@@ -267,13 +265,13 @@ export async function onAdminCallback(cq) {
       return showUser(chatId, mid, Number(a1));
     case 'grantq':
       setAdminState(chatId, `grant_docs:${a1}`, { msgId: mid });
-      return edit(chatId, mid, 'Сколько бесплатных документов начислить? Отправь число.', kb([CANCEL(`adm:u:${a1}`)]));
+      return edit(chatId, mid, 'Скільки безкоштовних документів нарахувати? Надішліть число.', kb([CANCEL(`adm:u:${a1}`)]));
     case 'pro':
       grantPro(Number(a1), Number(a2));
       return showUser(chatId, mid, Number(a1));
     case 'proq':
       setAdminState(chatId, `pro_days:${a1}`, { msgId: mid });
-      return edit(chatId, mid, 'На сколько дней выдать безлимит? Отправь число.', kb([CANCEL(`adm:u:${a1}`)]));
+      return edit(chatId, mid, 'На скільки днів видати безліміт? Надішліть число.', kb([CANCEL(`adm:u:${a1}`)]));
     case 'unpro':
       revokePro(Number(a1));
       return showUser(chatId, mid, Number(a1));
@@ -282,7 +280,7 @@ export async function onAdminCallback(cq) {
       return showUser(chatId, mid, Number(a1));
     case 'bizq':
       setAdminState(chatId, `biz_days:${a1}`, { msgId: mid });
-      return edit(chatId, mid, 'На сколько дней выдать тариф «Бизнес»? Отправь число.', kb([CANCEL(`adm:u:${a1}`)]));
+      return edit(chatId, mid, 'На скільки днів видати тариф «Бізнес»? Надішліть число.', kb([CANCEL(`adm:u:${a1}`)]));
     case 'unbiz':
       revokeBiz(Number(a1));
       return showUser(chatId, mid, Number(a1));
@@ -296,38 +294,38 @@ export async function onAdminCallback(cq) {
     }
     case 'msg':
       setAdminState(chatId, `msg:${a1}`, { msgId: mid });
-      return edit(chatId, mid, 'Отправь текст сообщения — бот перешлёт его пользователю.', kb([CANCEL(`adm:u:${a1}`)]));
+      return edit(chatId, mid, 'Надішліть текст повідомлення — бот перешле його користувачу.', kb([CANCEL(`adm:u:${a1}`)]));
     case 'bcast':
       return showBroadcast(chatId, mid);
     case 'bc':
       setAdminState(chatId, `broadcast:${a1}`, { msgId: mid });
-      return edit(chatId, mid, 'Отправь текст рассылки. Сначала бот пришлёт его тебе для проверки.', kb([CANCEL('adm:bcast')]));
+      return edit(chatId, mid, 'Надішліть текст розсилки. Спочатку бот надішле його вам для перевірки.', kb([CANCEL('adm:bcast')]));
     case 'bsend':
       return runBroadcast(chatId, mid, st);
     case 'pay':
       return showPayments(chatId, mid);
     case 'refund':
       setAdminState(chatId, 'refund', { msgId: mid });
-      return edit(chatId, mid, 'Отправь charge ID платежа.', kb([CANCEL('adm:pay')]));
+      return edit(chatId, mid, 'Надішліть charge ID платежу.', kb([CANCEL('adm:pay')]));
     case 'csv':
       return sendCsv(chatId);
     case 'set':
       return showSettings(chatId, mid);
     case 'sk':
       setAdminState(chatId, `set:${a1}`, { msgId: mid });
-      return edit(chatId, mid, `Отправь новое значение: ${SET_LABELS[a1] || a1}.`, kb([CANCEL('adm:set')]));
+      return edit(chatId, mid, `Надішліть нове значення: ${SET_LABELS[a1] || a1}.`, kb([CANCEL('adm:set')]));
     case 'promo':
       return showPromos(chatId, mid);
     case 'pnew':
       setAdminState(chatId, 'promo_code', { msgId: mid });
-      return edit(chatId, mid, 'Отправь код промокода (латинские буквы, цифры и дефис, 3–20 символов) или слово «авто».', kb([CANCEL('adm:promo')]));
+      return edit(chatId, mid, 'Надішліть код промокоду (латинські літери, цифри та дефіс, 3–20 символів) або слово «авто».', kb([CANCEL('adm:promo')]));
     case 'pk': {
       if (!st || st.action !== 'promo_kind') return showPromos(chatId, mid);
       setAdminState(chatId, 'promo_amount', { ...st.data, kind: a1 });
       return edit(
         chatId,
         mid,
-        a1 === 'docs' ? 'Сколько бесплатных документов даёт промокод? Отправь число.' : 'На сколько дней безлимита промокод? Отправь число.',
+        a1 === 'docs' ? 'Скільки безкоштовних документів дає промокод? Надішліть число.' : 'На скільки днів безліміту промокод? Надішліть число.',
         kb([CANCEL('adm:promo')]),
       );
     }
@@ -360,7 +358,7 @@ export async function onAdminText(chatId, text) {
     clearAdminState(chatId);
     const u = findUser(t);
     if (!u) {
-      await edit(chatId, mid, 'Пользователь не найден.', kb([[B('🔍 Искать снова', 'adm:find')], [B('◀️ К пользователям', 'adm:users')]]));
+      await edit(chatId, mid, 'Користувача не знайдено.', kb([[B('🔍 Шукати знову', 'adm:find')], [B('◀️ До користувачів', 'adm:users')]]));
       return true;
     }
     await showUser(chatId, mid, u.id);
@@ -372,7 +370,7 @@ export async function onAdminText(chatId, text) {
     const n = parseInt(t, 10);
     const max = action === 'grant_docs' ? 1000 : 3650;
     if (!Number.isInteger(n) || n < 1 || n > max) {
-      await edit(chatId, mid, `Нужно число от 1 до ${max}.`, kb([CANCEL(`adm:u:${arg}`)]));
+      await edit(chatId, mid, `Потрібне число від 1 до ${max}.`, kb([CANCEL(`adm:u:${arg}`)]));
       return true;
     }
     clearAdminState(chatId);
@@ -387,9 +385,9 @@ export async function onAdminText(chatId, text) {
     clearAdminState(chatId);
     try {
       await tg.sendMessage(Number(arg), t);
-      await edit(chatId, mid, '✅ Сообщение отправлено.', kb([[B('◀️ К пользователю', `adm:u:${arg}`)]]));
+      await edit(chatId, mid, '✅ Повідомлення надіслано.', kb([[B('◀️ До користувача', `adm:u:${arg}`)]]));
     } catch (e) {
-      await edit(chatId, mid, `Не удалось отправить: ${esc(e.message)}`, kb([[B('◀️ К пользователю', `adm:u:${arg}`)]]));
+      await edit(chatId, mid, `Не вдалося надіслати: ${esc(e.message)}`, kb([[B('◀️ До користувача', `adm:u:${arg}`)]]));
     }
     return true;
   }
@@ -401,14 +399,14 @@ export async function onAdminText(chatId, text) {
       await tg.sendMessage(chatId, t);
     } catch (e) {
       clearAdminState(chatId);
-      await edit(chatId, mid, `Текст не отправился: ${esc(e.message)}. Проверь разметку HTML.`, kb([CANCEL('adm:bcast')]));
+      await edit(chatId, mid, `Текст не надіслався: ${esc(e.message)}. Перевірте розмітку HTML.`, kb([CANCEL('adm:bcast')]));
       return true;
     }
     await edit(
       chatId,
       mid,
-      `Тестовое сообщение отправлено тебе выше 👆\n\nПолучателей: ${segmentCount(seg)}. Отправить?`,
-      kb([[B('✅ Отправить', 'adm:bsend'), B('❌ Отмена', 'adm:bcast')]]),
+      `Тестове повідомлення надіслано вам вище 👆\n\nОтримувачів: ${segmentCount(seg)}. Відправити?`,
+      kb([[B('✅ Відправити', 'adm:bsend'), B('❌ Скасувати', 'adm:bcast')]]),
     );
     return true;
   }
@@ -418,9 +416,9 @@ export async function onAdminText(chatId, text) {
     try {
       await tg.refundStarPayment(t);
       markRefunded(t);
-      await edit(chatId, mid, '✅ Возврат оформлен.', kb([[B('◀️ К платежам', 'adm:pay')]]));
+      await edit(chatId, mid, '✅ Повернення оформлено.', kb([[B('◀️ До платежів', 'adm:pay')]]));
     } catch (e) {
-      await edit(chatId, mid, `Не удалось: ${esc(e.message)}`, kb([[B('◀️ К платежам', 'adm:pay')]]));
+      await edit(chatId, mid, `Не вдалося: ${esc(e.message)}`, kb([[B('◀️ К платежам', 'adm:pay')]]));
     }
     return true;
   }
@@ -429,7 +427,7 @@ export async function onAdminText(chatId, text) {
     const n = parseInt(t, 10);
     const limits = { price_doc: [1, 10000], price_pro: [1, 100000], price_biz: [1, 100000], free_docs: [0, 100] }[arg];
     if (!limits || !Number.isInteger(n) || n < limits[0] || n > limits[1]) {
-      await edit(chatId, mid, `Нужно число от ${limits ? limits[0] : 0} до ${limits ? limits[1] : 0}.`, kb([CANCEL('adm:set')]));
+      await edit(chatId, mid, `Потрібне число від ${limits ? limits[0] : 0} до ${limits ? limits[1] : 0}.`, kb([CANCEL('adm:set')]));
       return true;
     }
     clearAdminState(chatId);
@@ -442,19 +440,19 @@ export async function onAdminText(chatId, text) {
     const auto = ['авто', 'auto'].includes(t.toLowerCase());
     const code = auto ? randomCode() : t.toUpperCase();
     if (!/^[A-Z0-9-]{3,20}$/.test(code)) {
-      await edit(chatId, mid, 'Код должен содержать 3–20 символов: латинские буквы, цифры и дефис.', kb([CANCEL('adm:promo')]));
+      await edit(chatId, mid, 'Код має містити 3–20 символів: латинські літери, цифри та дефіс.', kb([CANCEL('adm:promo')]));
       return true;
     }
     if (getPromo(code)) {
-      await edit(chatId, mid, 'Такой код уже есть.', kb([CANCEL('adm:promo')]));
+      await edit(chatId, mid, 'Такий код вже є.', kb([CANCEL('adm:promo')]));
       return true;
     }
     setAdminState(chatId, 'promo_kind', { ...st.data, code });
     await edit(
       chatId,
       mid,
-      `Код: <code>${esc(code)}</code>\n\nЧто он даёт?`,
-      kb([[B('Бесплатные документы', 'adm:pk:docs'), B('Дни безлимита', 'adm:pk:days')], CANCEL('adm:promo')]),
+      `Код: <code>${esc(code)}</code>\n\nЩо він дає?`,
+      kb([[B('Безкоштовні документи', 'adm:pk:docs'), B('Дні безліміту', 'adm:pk:days')], CANCEL('adm:promo')]),
     );
     return true;
   }
@@ -462,18 +460,18 @@ export async function onAdminText(chatId, text) {
   if (action === 'promo_amount') {
     const n = parseInt(t, 10);
     if (!Number.isInteger(n) || n < 1 || n > 1000) {
-      await edit(chatId, mid, 'Нужно число от 1 до 1000.', kb([CANCEL('adm:promo')]));
+      await edit(chatId, mid, 'Потрібне число від 1 до 1000.', kb([CANCEL('adm:promo')]));
       return true;
     }
     setAdminState(chatId, 'promo_uses', { ...st.data, amount: n });
-    await edit(chatId, mid, 'Сколько раз можно использовать промокод? Отправь число (0 — без ограничений).', kb([CANCEL('adm:promo')]));
+    await edit(chatId, mid, 'Скільки разів можна використати промокод? Надішліть число (0 — без обмежень).', kb([CANCEL('adm:promo')]));
     return true;
   }
 
   if (action === 'promo_uses') {
     const n = parseInt(t, 10);
     if (!Number.isInteger(n) || n < 0 || n > 100000) {
-      await edit(chatId, mid, 'Нужно число от 0 до 100000.', kb([CANCEL('adm:promo')]));
+      await edit(chatId, mid, 'Потрібне число від 0 до 100000.', kb([CANCEL('adm:promo')]));
       return true;
     }
     clearAdminState(chatId);
@@ -481,10 +479,10 @@ export async function onAdminText(chatId, text) {
     await edit(
       chatId,
       mid,
-      `✅ Промокод создан\n\nКод: <code>${esc(p.code)}</code>\nДаёт: ${p.kind === 'docs' ? `${p.amount} бесплатных документов` : `безлимит на ${p.amount} дн.`}\n` +
-        `Использований: ${p.max_uses ? p.max_uses : 'без ограничений'}\n\nСсылка:\nhttps://t.me/${botUsername}?start=promo_${p.code}\n\n` +
-        `Пользователь также может ввести код командой /promo ${p.code}`,
-      kb([[B('◀️ К промокодам', 'adm:promo')], BACK]),
+      `✅ Промокод створено\n\nКод: <code>${esc(p.code)}</code>\nДає: ${p.kind === 'docs' ? `${p.amount} безкоштовних документів` : `безліміт на ${p.amount} дн.`}\n` +
+        `Використань: ${p.max_uses ? p.max_uses : 'без обмежень'}\n\nПосилання:\nhttps://t.me/${botUsername}?start=promo_${p.code}\n\n` +
+        `Користувач також може ввести код командою /promo ${p.code}`,
+      kb([[B('◀️ До промокодів', 'adm:promo')], BACK]),
     );
     return true;
   }

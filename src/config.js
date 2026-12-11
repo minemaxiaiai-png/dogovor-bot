@@ -18,7 +18,7 @@ export const config = {
   adminIds: (process.env.ADMIN_IDS || '').split(',').map((s) => Number(s.trim())).filter(Boolean),
   dbPath: process.env.DB_PATH || path.join(ROOT, 'data', 'bot.sqlite'),
   tgApiBase: process.env.TG_API_BASE || 'https://api.telegram.org',
-  brand: process.env.BRAND || 'ДоговорБот',
+  brand: process.env.BRAND || 'ДоговірБот',
   botUsername: process.env.BOT_USERNAME || '',
   support: process.env.SUPPORT || '',
   siteUrl: process.env.SITE_URL || '',

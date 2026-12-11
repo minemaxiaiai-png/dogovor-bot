@@ -12,7 +12,7 @@ export { templatesUa };
 export const allTemplates = [...templates, ...templatesUa];
 
 export function getTemplate(id) {
-  return allTemplates.find((t) => t.id === id) || null;
+  return templatesUa.find((t) => t.id === id) || null;
 }
 
 export function templatesFor(lang) {

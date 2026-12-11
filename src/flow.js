@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { getTemplate, templatesFor } from './templates/index.js';
+import { getTemplate, templatesUa } from './templates/index.js';
 import { tr } from './i18n.js';
 import {
   activeUserIds,
@@ -37,11 +37,10 @@ let botName = '';
 const esc = escapeHtml;
 const btn = (text, data) => ({ text, callback_data: data });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const langOf = (user) => (user && user.lang === 'ua' ? 'ua' : 'ru');
-const docLang = (doc) => (doc && doc.lang === 'ua' ? 'ua' : 'ru');
+const langOf = () => 'ua';
+const docLang = () => 'ua';
 const supportLine = (lang) => (config.support ? tr(lang, 'support_line', { support: esc(config.support) }) : '');
 const supportTickets = new Map();
-const pendingBiz = new Set();
 const unlimited = (user) => !!user && (isAdmin(user.id) || isPro(user) || isBiz(user));
 
 export function init(telegram) {
@@ -54,27 +53,26 @@ export async function setup() {
   botName = me.first_name || config.brand;
   console.log(`Бот запущен: @${botUsername} (${botName})`);
   try {
-    await tg.call('setMySettings', { supports_inline_queries: true, inline_query_placeholder: 'Поделиться ботом' });
+    await tg.call('setMySettings', { supports_inline_queries: true, inline_query_placeholder: 'Поділитися ботом' });
   } catch (e) {
-    console.error('[inline] не удалось включить инлайн-режим:', e.message);
+    console.error('[inline] не вдалося увімкнути інлайн-режим:', e.message);
   }
   await tg.setMyCommands([
-    { command: 'start', description: 'Главное меню' },
-    { command: 'menu', description: 'Список документов' },
-    { command: 'lang', description: 'Страна / Країна' },
-    { command: 'pro', description: 'Тарифы' },
-    { command: 'ref', description: 'Пригласить друга' },
+    { command: 'start', description: 'Головне меню' },
+    { command: 'menu', description: 'Список документів' },
+    { command: 'pro', description: 'Тарифи' },
+    { command: 'ref', description: 'Запросити друга' },
     { command: 'promo', description: 'Промокод' },
-    { command: 'help', description: 'Помощь' },
-    { command: 'support', description: 'Поддержка' },
-    { command: 'terms', description: 'Условия использования' },
+    { command: 'help', description: 'Допомога' },
+    { command: 'support', description: 'Підтримка' },
+    { command: 'terms', description: 'Умови використання' },
   ]);
   initAdmin({ tg, botUsername });
   for (const id of config.adminIds) {
     try {
       await tg.call('setMyCommands', { commands: adminCommands(), scope: { type: 'chat', chat_id: id } });
     } catch (e) {
-      console.error('[admin] не удалось задать команды админа:', e.message);
+      console.error('[admin] не вдалося задати команди адміна:', e.message);
     }
   }
 }
@@ -95,7 +93,7 @@ const stepNumber = (doc, v, pos) => visible(doc, v).findIndex((x) => x.i === pos
 function display(f, value) {
   if (value === undefined || value === null || value === '') return '—';
   if (f.type === 'choice') return f.options.find((o) => o.value === value)?.label ?? String(value);
-  if (f.type === 'money') return `${groupDigits(value)} ₽`;
+  if (f.type === 'money') return `${groupDigits(value)} ₴`;
   return String(value);
 }
 
@@ -121,7 +119,7 @@ function shareButton(chatId, lang) {
 }
 
 function mainMenuKeyboard(chatId, lang) {
-  const list = templatesFor(lang);
+  const list = templatesUa;
   const rows = [];
   for (let i = 0; i < list.length; i += 2) {
     const row = [btn(list[i].short, `d:${list[i].id}`)];
@@ -129,7 +127,7 @@ function mainMenuKeyboard(chatId, lang) {
     rows.push(row);
   }
   rows.push([btn(tr(lang, 'btn_pro'), 'pro'), btn(tr(lang, 'btn_help'), 'help')]);
-  rows.push([shareButton(chatId, lang), btn(tr(lang, 'btn_lang'), 'lang')]);
+  rows.push([shareButton(chatId, lang)]);
   return { inline_keyboard: rows };
 }
 
@@ -148,8 +146,8 @@ function termsText(lang) {
 function proText(user, lang) {
   let status;
   if (isAdmin(user.id)) status = tr(lang, 'admin_unlimited');
-  else if (isBiz(user)) status = tr(lang, 'pro_status_biz', { date: new Date(user.biz_until).toLocaleDateString('ru-RU') });
-  else if (isPro(user)) status = tr(lang, 'pro_status_active', { date: new Date(user.pro_until).toLocaleDateString('ru-RU') });
+  else if (isBiz(user)) status = tr(lang, 'pro_status_biz', { date: new Date(user.biz_until).toLocaleDateString('uk-UA') });
+  else if (isPro(user)) status = tr(lang, 'pro_status_active', { date: new Date(user.pro_until).toLocaleDateString('uk-UA') });
   else status = tr(lang, 'pro_status_free', { n: user.free_left });
   return tr(lang, 'pro_title', { doc: priceDoc(), days: config.proDays, pro: pricePro(), bdays: config.bizDays, biz: priceBiz(), status });
 }
@@ -164,10 +162,12 @@ async function sendSignInfo(chatId) {
   });
 }
 
-async function sendLangChoice(chatId) {
-  await tg.sendMessage(chatId, tr('ru', 'lang_prompt'), {
-    reply_markup: { inline_keyboard: [[btn(tr('ua', 'lang_btn_ua'), 'lang:ua')], [btn(tr('ru', 'lang_btn_ru'), 'lang:ru')]] },
-  });
+async function sendWelcome(chatId) {
+  await tg.sendMessage(chatId, menuText('ua'), { reply_markup: mainMenuKeyboard(chatId, 'ua') });
+  const u = getUser(chatId);
+  if (u && u.free_left > 0) {
+    await tg.sendMessage(chatId, tr('ua', 'free_left', { n: u.free_left, word: freeWord('ua', u.free_left) }));
+  }
 }
 
 function parseInput(f, text, lang) {
@@ -243,10 +243,8 @@ async function askStep(chatId, sessionId, errorText = null) {
 
 async function startDoc(chatId, docId) {
   const doc = getTemplate(docId);
-  if (!doc) return;
+  if (!doc) return tg.sendMessage(chatId, tr('ua', 'doc_unavailable'), { reply_markup: mainMenuKeyboard(chatId, 'ua') });
   clearAdminState(chatId);
-  const user = getUser(chatId);
-  if (user && user.lang !== doc.lang) updateUser(chatId, { lang: doc.lang });
   const s = createSession(chatId, docId);
   addEvent(chatId, 'doc_start', { doc: docId });
   await askStep(chatId, s.id);
@@ -268,7 +266,7 @@ async function onAnswer(chatId, s, text) {
   const f = doc.fields[s.step];
   if (!f) return showConfirm(chatId, s.id);
   if (f.type === 'choice') return askStep(chatId, s.id, tr(lang, 'err_choice'));
-  if (!f.required && ['-', 'нет', 'пропустить', 'пропуск', 'ні', 'пропустити'].includes(text.trim().toLowerCase())) {
+  if (!f.required && ['-', 'ні', 'пропустити', 'пропуск'].includes(text.trim().toLowerCase())) {
     delete s.answers[f.key];
     updateSession(s.id, { answers: s.answers });
     return advance(chatId, s.id);
@@ -450,10 +448,10 @@ async function onPreCheckout(q) {
   if (kind === 'doc') {
     const s = getSession(Number(idStr));
     if (!s || s.chat_id !== q.from.id) {
-      return tg.answerPreCheckoutQuery(q.id, false, 'Заявка не найдена. Начните заново через /menu.');
+      return tg.answerPreCheckoutQuery(q.id, false, 'Заявку не знайдено. Почніть заново через /menu.');
     }
   } else if (kind !== 'pro' && kind !== 'biz') {
-    return tg.answerPreCheckoutQuery(q.id, false, 'Неизвестный счёт.');
+    return tg.answerPreCheckoutQuery(q.id, false, 'Невідомий рахунок.');
   }
   return tg.answerPreCheckoutQuery(q.id, true);
 }
@@ -504,13 +502,13 @@ function adminStatsText() {
   const conv = st.started ? ((st.paidSessions / st.started) * 100).toFixed(1) : '0';
   return (
     '<b>Статистика</b>\n\n' +
-    `Пользователей: ${st.users} (за сутки: ${st.usersToday})\n` +
-    `Документов выдано: ${st.docsDone} (за сутки: ${st.docsToday})\n` +
-    `Платежей: ${st.payments}\n` +
-    `Выручка: ${st.revenue} ⭐ (за сутки: ${st.revenueToday} ⭐)\n` +
-    `Активных безлимитов: ${st.proUsers}\n` +
-    `Тариф «Бизнес»: ${st.bizUsers}\n` +
-    `Начато заполнений: ${st.started}, оплачено: ${st.paidSessions} (${conv}%)`
+    `Користувачів: ${st.users} (за добу: ${st.usersToday})\n` +
+    `Документів видано: ${st.docsDone} (за добу: ${st.docsToday})\n` +
+    `Платежів: ${st.payments}\n` +
+    `Виручка: ${st.revenue} ⭐ (за добу: ${st.revenueToday} ⭐)\n` +
+    `Активних безлімітів: ${st.proUsers}\n` +
+    `Тариф «Бізнес»: ${st.bizUsers}\n` +
+    `Почато заповнень: ${st.started}, оплачено: ${st.paidSessions} (${conv}%)`
   );
 }
 
@@ -550,23 +548,21 @@ async function onCommand(msg, text) {
     if (user.blocked) return;
     const deepDoc = payload.startsWith('doc_') ? getTemplate(payload.slice(4)) : null;
     if (deepDoc) {
-      await tg.sendMessage(chatId, tr(docLang(deepDoc), 'deep_intro', { title: esc(deepDoc.title) }));
+      await tg.sendMessage(chatId, tr('ua', 'deep_intro', { title: esc(deepDoc.title) }));
       return startDoc(chatId, deepDoc.id);
     }
+    if (payload.startsWith('doc_')) return tg.sendMessage(chatId, tr('ua', 'doc_unavailable'), { reply_markup: mainMenuKeyboard(chatId, 'ua') });
     if (payload.startsWith('promo_')) {
       await activatePromo(chatId, payload.slice(6));
-      if (isNew) return sendLangChoice(chatId);
+      if (isNew) return sendWelcome(chatId);
       const l0 = langOf(user);
       return tg.sendMessage(chatId, menuText(l0), { reply_markup: mainMenuKeyboard(chatId, l0) });
     }
     if (payload === 'biz') {
-      if (isNew) {
-        pendingBiz.add(chatId);
-        return sendLangChoice(chatId);
-      }
-      return showPro(chatId, langOf(user));
+      if (isNew) await sendWelcome(chatId);
+      return showPro(chatId, 'ua');
     }
-    if (isNew) return sendLangChoice(chatId);
+    if (isNew) return sendWelcome(chatId);
     const l = langOf(user);
     return tg.sendMessage(chatId, menuText(l), { reply_markup: mainMenuKeyboard(chatId, l) });
   }
@@ -583,14 +579,12 @@ async function onCommand(msg, text) {
       return tg.sendMessage(chatId, termsText(lang));
     case '/support':
     case '/paysupport':
-      supportTickets.set(chatId, { kind: cmd === '/paysupport' ? 'оплата' : 'вопрос', until: Date.now() + 30 * 60 * 1000 });
+      supportTickets.set(chatId, { kind: cmd === '/paysupport' ? 'оплата' : 'питання', until: Date.now() + 30 * 60 * 1000 });
       return tg.sendMessage(chatId, tr(lang, 'support_intro'));
     case '/pro':
       return showPro(chatId, lang);
     case '/ref':
       return tg.sendMessage(chatId, refText(user, lang));
-    case '/lang':
-      return sendLangChoice(chatId);
     case '/id':
       return tg.sendMessage(chatId, tr(lang, 'your_id', { id: chatId }));
     case '/promo':
@@ -604,7 +598,7 @@ async function onCommand(msg, text) {
       return tg.sendMessage(chatId, adminStatsText());
     case '/broadcast': {
       if (!config.adminIds.includes(chatId)) return tg.sendMessage(chatId, tr(lang, 'admin_only'));
-      if (!payload) return tg.sendMessage(chatId, 'Использование: /broadcast текст сообщения');
+      if (!payload) return tg.sendMessage(chatId, 'Використання: /broadcast текст повідомлення');
       const ids = activeUserIds();
       let sent = 0;
       for (const id of ids) {
@@ -616,15 +610,15 @@ async function onCommand(msg, text) {
         }
         await sleep(40);
       }
-      return tg.sendMessage(chatId, `Отправлено: ${sent} из ${ids.length}`);
+      return tg.sendMessage(chatId, `Відправлено: ${sent} з ${ids.length}`);
     }
     case '/refund': {
       if (!config.adminIds.includes(chatId)) return tg.sendMessage(chatId, tr(lang, 'admin_only'));
       try {
         await tg.refundStarPayment(payload.trim());
-        return tg.sendMessage(chatId, 'Возврат оформлен.');
+        return tg.sendMessage(chatId, 'Повернення оформлено.');
       } catch (e) {
-        return tg.sendMessage(chatId, `Не удалось: ${esc(e.message)}`);
+        return tg.sendMessage(chatId, `Не вдалося: ${esc(e.message)}`);
       }
     }
     default:
@@ -691,18 +685,6 @@ async function onCallback(cq) {
   if (data === 'buybiz') return buyBiz(chatId, lang);
   if (data === 'ref') return tg.sendMessage(chatId, refText(user, lang));
   if (data === 'sign') return sendSignInfo(chatId);
-  if (data === 'lang') return sendLangChoice(chatId);
-  if (data.startsWith('lang:')) {
-    const l = data.slice(5) === 'ua' ? 'ua' : 'ru';
-    updateUser(chatId, { lang: l });
-    const u = getUser(chatId);
-    await tg.sendMessage(chatId, menuText(l), { reply_markup: mainMenuKeyboard(chatId, l) });
-    if (u.free_left > 0 && !u.docs_done) {
-      await tg.sendMessage(chatId, tr(l, 'free_left', { n: u.free_left, word: freeWord(l, u.free_left) }));
-    }
-    if (pendingBiz.delete(chatId)) await showPro(chatId, l);
-    return;
-  }
   if (data === 'cancel') return cancel(chatId);
   if (data.startsWith('go:')) return go(chatId, Number(data.slice(3)));
 

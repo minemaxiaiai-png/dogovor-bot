@@ -225,10 +225,6 @@ export function adminStats() {
     users: count('SELECT COUNT(*) AS n FROM users'),
     usersToday: count('SELECT COUNT(*) AS n FROM users WHERE created_at > ?', day),
     usersWeek: count('SELECT COUNT(*) AS n FROM users WHERE created_at > ?', week),
-    lang: {
-      ru: count("SELECT COUNT(*) AS n FROM users WHERE lang != 'ua'"),
-      ua: count("SELECT COUNT(*) AS n FROM users WHERE lang = 'ua'"),
-    },
     docsDone: count("SELECT COUNT(*) AS n FROM sessions WHERE status = 'done'"),
     docsToday: count("SELECT COUNT(*) AS n FROM sessions WHERE status = 'done' AND updated_at > ?", day),
     payments: count('SELECT COUNT(*) AS n FROM payments WHERE refunded = 0'),
@@ -251,9 +247,7 @@ export function activeUserIds() {
 export function segmentIds(filter = 'all') {
   let sql = 'SELECT id FROM users WHERE blocked = 0';
   const params = [];
-  if (filter === 'ru') sql += " AND lang != 'ua'";
-  else if (filter === 'ua') sql += " AND lang = 'ua'";
-  else if (filter === 'paid') sql += ' AND id IN (SELECT DISTINCT chat_id FROM payments WHERE refunded = 0)';
+  if (filter === 'paid') sql += ' AND id IN (SELECT DISTINCT chat_id FROM payments WHERE refunded = 0)';
   else if (filter === 'pro') {
     sql += ' AND pro_until > ?';
     params.push(Date.now());
