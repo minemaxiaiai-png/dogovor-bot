@@ -520,6 +520,13 @@ try {
   }
 
   // 12. Тариф «Бизнес»: покупка и документы без подписи бота
+  useChat(9010, 'Новый бухгалтер');
+  await sendText('/start biz');
+  assert(lastMessage().text.includes('Оберіть країну'), 'новому клиенту по ссылке ?start=biz показан выбор страны');
+  await click('lang:ua');
+  assert(lastMessage().text.includes('Бізнес'), 'после выбора страны открыт экран тарифов');
+  assert(lastMessage().reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'buybiz'), 'есть кнопка покупки «Бизнес»');
+
   useChat(9009, 'Бухгалтер');
   await sendText('/start');
   await click('lang:ru');

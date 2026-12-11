@@ -41,6 +41,7 @@ const langOf = (user) => (user && user.lang === 'ua' ? 'ua' : 'ru');
 const docLang = (doc) => (doc && doc.lang === 'ua' ? 'ua' : 'ru');
 const supportLine = (lang) => (config.support ? tr(lang, 'support_line', { support: esc(config.support) }) : '');
 const supportTickets = new Map();
+const pendingBiz = new Set();
 const unlimited = (user) => !!user && (isAdmin(user.id) || isPro(user) || isBiz(user));
 
 export function init(telegram) {
@@ -559,7 +560,10 @@ async function onCommand(msg, text) {
       return tg.sendMessage(chatId, menuText(l0), { reply_markup: mainMenuKeyboard(chatId, l0) });
     }
     if (payload === 'biz') {
-      if (isNew) return sendLangChoice(chatId);
+      if (isNew) {
+        pendingBiz.add(chatId);
+        return sendLangChoice(chatId);
+      }
       return showPro(chatId, langOf(user));
     }
     if (isNew) return sendLangChoice(chatId);
@@ -696,6 +700,7 @@ async function onCallback(cq) {
     if (u.free_left > 0 && !u.docs_done) {
       await tg.sendMessage(chatId, tr(l, 'free_left', { n: u.free_left, word: freeWord(l, u.free_left) }));
     }
+    if (pendingBiz.delete(chatId)) await showPro(chatId, l);
     return;
   }
   if (data === 'cancel') return cancel(chatId);
