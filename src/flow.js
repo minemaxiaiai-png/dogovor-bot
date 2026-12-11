@@ -151,6 +151,12 @@ function refText(user, lang) {
   return tr(lang, 'ref_text', { link: `https://t.me/${botUsername}?start=ref_${user.id}`, n: user.free_left });
 }
 
+async function sendSignInfo(chatId) {
+  await tg.sendMessage(chatId, tr('ua', 'sign_info'), {
+    reply_markup: { inline_keyboard: [[{ text: tr('ua', 'sign_open'), url: 'https://ca.diia.gov.ua/sign' }]] },
+  });
+}
+
 async function sendLangChoice(chatId) {
   await tg.sendMessage(chatId, tr('ru', 'lang_prompt'), {
     reply_markup: { inline_keyboard: [[btn(tr('ua', 'lang_btn_ua'), 'lang:ua')], [btn(tr('ru', 'lang_btn_ru'), 'lang:ru')]] },
@@ -381,8 +387,10 @@ async function deliver(chatId, sessionId) {
     }
   }
   const tip = doc.tip ? `\n\n💡 ${esc(doc.tip)}` : '';
+  const finalKb = [[btn(tr(lang, 'btn_more'), 'menu'), shareButton(chatId, lang)]];
+  if (lang === 'ua') finalKb.push([btn(tr(lang, 'btn_sign'), 'sign')]);
   await tg.sendMessage(chatId, `${tr(lang, 'done')}${tip}\n\n${tr(lang, 'done_note')}\n\n${tr(lang, 'share_note')}`, {
-    reply_markup: { inline_keyboard: [[btn(tr(lang, 'btn_more'), 'menu'), shareButton(chatId, lang)]] },
+    reply_markup: { inline_keyboard: finalKb },
   });
 }
 
@@ -626,6 +634,7 @@ async function onCallback(cq) {
   if (data === 'pro') return showPro(chatId, lang);
   if (data === 'buypro') return buyPro(chatId, lang);
   if (data === 'ref') return tg.sendMessage(chatId, refText(user, lang));
+  if (data === 'sign') return sendSignInfo(chatId);
   if (data === 'lang') return sendLangChoice(chatId);
   if (data.startsWith('lang:')) {
     const l = data.slice(5) === 'ua' ? 'ua' : 'ru';

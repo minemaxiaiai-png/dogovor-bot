@@ -357,6 +357,8 @@ try {
     assert(p.text.includes(needle), `PDF содержит «${needle}»`);
     assert(d.includes(needle), `DOCX содержит «${needle}»`);
   }
+  await click('sign');
+  assert(lastMessage().text.includes('ca.diia.gov.ua'), 'инструкция по подписанию показана');
 
   // 10. Админ-панель, настройки и промокоды
   const hasMessage = (sub) => mock.state.messages.some((m) => (m.text || '').includes(sub));
