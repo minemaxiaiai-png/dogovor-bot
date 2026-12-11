@@ -17,6 +17,8 @@ process.env.ADMIN_IDS = '999';
 process.env.FREE_DOCS = '1';
 process.env.PRICE_DOC = '120';
 process.env.PRICE_PRO = '390';
+process.env.PRICE_BIZ = '299';
+process.env.BIZ_DAYS = '30';
 
 const { createBot } = await import('../src/bot.js');
 const { getActiveSession, getPayment, getUser } = await import('../src/store.js');
@@ -391,6 +393,10 @@ try {
   assert(getUser(1001).pro_until > Date.now(), 'выдан безлимит на 7 дней');
   await click('adm:unpro:1001');
   assert(getUser(1001).pro_until === 0, 'безлимит снят');
+  await click('adm:biz:1001:30');
+  assert(getUser(1001).biz_until > Date.now(), 'выдан тариф «Бизнес» на 30 дней');
+  await click('adm:unbiz:1001');
+  assert(getUser(1001).biz_until === 0, 'тариф «Бизнес» снят');
   await click('adm:block:1001');
   assert(getUser(1001).blocked === 1, 'пользователь заблокирован');
   await click('adm:block:1001');
@@ -512,6 +518,35 @@ try {
     assert(p.text.includes(needle), `PDF содержит «${needle}»`);
     assert(d.includes(needle), `DOCX содержит «${needle}»`);
   }
+
+  // 12. Тариф «Бизнес»: покупка и документы без подписи бота
+  useChat(9009, 'Бухгалтер');
+  await sendText('/start');
+  await click('lang:ru');
+  await sendText('/pro');
+  assert(lastMessage().text.includes('Бизнес'), 'тариф «Бизнес» показан');
+  await click('buybiz');
+  const bizInv = mock.state.invoices.at(-1);
+  assert(bizInv.payload === 'biz:0' && bizInv.prices[0].amount === 299, 'счёт тарифа «Бизнес»');
+  await pay(bizInv, 'charge_biz');
+  assert(getUser(9009).biz_until > Date.now(), 'тариф «Бизнес» активирован');
+  const sBiz = await fillDoc('raspiska', raspiska);
+  await click('go:' + sBiz.id);
+  files = await grabDocs('raspiska-biz');
+  p = await pdfText(files.pdf);
+  d = docxText(files.docx);
+  assert(!p.text.includes('Сформировано'), 'PDF без подписи бота');
+  assert(!d.includes('Сформировано'), 'DOCX без подписи бота');
+
+  // 13. Поддержка: /support и /paysupport передают обращение администратору
+  useChat(8008, 'Клиент');
+  await sendText('/paysupport');
+  assert(lastMessage().text.includes('Поддержка'), '/paysupport отвечает');
+  const msgsBefore = mock.state.messages.length;
+  await sendText('Документ не пришёл, верните оплату');
+  assert(lastMessage().text.includes('передано в поддержку'), 'клиент получил подтверждение');
+  const toAdmin = mock.state.messages.slice(msgsBefore).find((m) => m.chat.id === 999 && (m.text || '').includes('Документ не пришёл'));
+  assert(toAdmin, 'обращение дошло администратору');
 
   console.log(`OK — проверок пройдено: ${checks}`);
   console.log(`Файлы: ${OUT}`);

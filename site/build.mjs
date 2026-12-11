@@ -16,6 +16,9 @@ const brand = config.brand;
 const siteUrl = config.siteUrl.replace(/\/+$/, '');
 const botUsername = config.botUsername || 'your_bot';
 const freeN = config.freeDocs;
+const STAR_USD = 0.02;
+const USD_UAH = 45.3;
+const uahApprox = (stars) => Math.round((stars * STAR_USD * USD_UAH) / 10) * 10;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const botLink = (payload = '') => `https://t.me/${botUsername}${payload ? `?start=${payload}` : ''}`;
@@ -62,6 +65,11 @@ const LANGS = {
       pricePro: 'Безлимит на {days} дней',
       priceProText: 'Все документы без ограничений',
       priceProItems: ['Любое количество документов', 'Все шаблоны каталога'],
+      priceBiz: 'Бизнес на {days} дней',
+      priceBizText: 'Для бухгалтеров, ФОП и малого бизнеса',
+      priceBizItems: ['Безлимит документов', 'PDF и DOCX без подписи бота', 'Приоритетная поддержка'],
+      priceBizMore: 'Подробнее о тарифе',
+      bizNav: 'Для бизнеса',
       priceNote: 'Оплата проходит внутри Telegram (Telegram Stars). Цены указаны в звёздах Telegram.',
       ctaTitle: 'Попробуйте бесплатно',
       ctaText: '{free} — за счёт сервиса. Посмотрите, как это работает, и решите сами.',
@@ -96,6 +104,38 @@ const LANGS = {
       articleMore: 'Ещё по теме',
       home: 'Главная',
       articles: 'Статьи',
+      biz: {
+        title: 'Тариф «Бизнес» — документы без ограничений | {brand}',
+        desc: 'Безлимит документов на месяц для бухгалтеров, ФОП и малого бизнеса: договоры, акты, расписки, заявления. PDF и DOCX без подписи бота.',
+        h1: 'Тариф «Бизнес»',
+        lead: 'Для бухгалтеров, ФОП, кадровиков, учителей и небольших компаний, которым документы нужны постоянно, а не один раз.',
+        price: '{price} ⭐ на {days} дней',
+        priceNote: 'Оплата внутри Telegram, без регистрации на сайте. Подписка действует {days} дней с момента оплаты.',
+        items: [
+          ['Безлимит документов', 'Создавайте сколько нужно документов — без счётчика и доплат за каждый файл.'],
+          ['Без подписи бота', 'В PDF и DOCX нет строки «Сформировано в Telegram-боте» — документ выглядит как ваш.'],
+          ['Все шаблоны каталога', '{n} документов: договоры, акты, расписки, претензии, заявления, кадровые и бухгалтерские формы.'],
+          ['Приоритетная поддержка', 'Вопросы по документам и оплате через команду /support в боте.'],
+        ],
+        who: 'Кому подойдёт',
+        whoItems: ['Бухгалтеры и бухгалтерские бюро', 'ФОП и малый бизнес', 'Кадровики и HR', 'Учителя и школы', 'Юристы, риелторы, агентства'],
+        how: 'Как подключить',
+        steps: [
+          ['Откройте бота', 'Кнопка ниже сразу открывает экран тарифов.'],
+          ['Выберите «Бизнес»', 'Оплата проходит внутри Telegram — без карты и без регистрации на сайте.'],
+          ['Работайте', 'Документы приходят в чат в PDF и DOCX, сколько бы вы их ни создавали.'],
+        ],
+        faq: 'Частые вопросы',
+        faqItems: [
+          ['Чем «Бизнес» отличается от обычного безлимита?', 'В документах нет подписи бота и поддержка отвечает в приоритетном порядке. Обычный безлимит дешевле, но подпись остаётся.'],
+          ['Можно ли оплатить по счёту или картой?', 'Сейчас оплата только внутри Telegram (Telegram Stars). Если нужна оплата по счёту — напишите в поддержку бота, обсудим.'],
+          ['Что будет, когда срок закончится?', 'Подписка закончится, документы снова будут с подписью бота. Продлить можно тем же способом.'],
+          ['Куда попадают данные клиентов?', 'Ответы используются только для формирования документа и не передаются третьим лицам.'],
+        ],
+        cta: 'Подключить «Бизнес»',
+        all: 'Все тарифы',
+        note: 'Шаблоны документов носят информационный характер и не являются юридической консультацией.',
+      },
     },
   },
   ua: {
@@ -133,6 +173,11 @@ const LANGS = {
       pricePro: 'Безліміт на {days} днів',
       priceProText: 'Усі документи без обмежень',
       priceProItems: ['Будь-яка кількість документів', 'Усі шаблони каталогу'],
+      priceBiz: 'Бізнес на {days} днів',
+      priceBizText: 'Для бухгалтерів, ФОП і малого бізнесу',
+      priceBizItems: ['Безліміт документів', 'PDF і DOCX без підпису бота', 'Пріоритетна підтримка'],
+      priceBizMore: 'Детальніше про тариф',
+      bizNav: 'Для бізнесу',
       priceNote: 'Оплата проходить у Telegram (Telegram Stars). Ціни вказано у зірках Telegram.',
       ctaTitle: 'Спробуйте безкоштовно',
       ctaText: '{free} — за рахунок сервісу. Подивіться, як це працює, і вирішіть самі.',
@@ -167,6 +212,38 @@ const LANGS = {
       articleMore: 'Ще за темою',
       home: 'Головна',
       articles: 'Статті',
+      biz: {
+        title: 'Тариф «Бізнес» — документи без обмежень | {brand}',
+        desc: 'Безліміт документів на місяць для бухгалтерів, ФОП і малого бізнесу: договори, акти, розписки, заяви. PDF і DOCX без підпису бота.',
+        h1: 'Тариф «Бізнес»',
+        lead: 'Для бухгалтерів, ФОП, кадровиків, учителів і невеликих компаній, яким документи потрібні постійно, а не один раз.',
+        price: '{price} ⭐ на {days} днів',
+        priceNote: 'Орієнтовно {uah} грн на місяць за поточним курсом купівлі Stars у Telegram. Підписка діє {days} днів з моменту оплати.',
+        items: [
+          ['Безліміт документів', 'Створюйте скільки потрібно документів — без лічильника і доплат за кожен файл.'],
+          ['Без підпису бота', 'У PDF і DOCX немає рядка «Сформовано в Telegram-боті» — документ виглядає як ваш.'],
+          ['Усі шаблони каталогу', '{n} документів: договори, акти, розписки, претензії, заяви, кадрові та бухгалтерські форми.'],
+          ['Пріоритетна підтримка', 'Питання щодо документів і оплати — через команду /support у боті.'],
+        ],
+        who: 'Кому підійде',
+        whoItems: ['Бухгалтери та бухгалтерські бюро', 'ФОП і малий бізнес', 'Кадровики та HR', 'Учителі та школи', 'Юристи, ріелтори, агентства'],
+        how: 'Як підключити',
+        steps: [
+          ['Відкрийте бота', 'Кнопка нижче одразу відкриває екран тарифів.'],
+          ['Оберіть «Бізнес»', 'Оплата проходить у Telegram — без картки та без реєстрації на сайті.'],
+          ['Працюйте', 'Документи приходять у чат у PDF і DOCX, скільки б ви їх не створювали.'],
+        ],
+        faq: 'Часті запитання',
+        faqItems: [
+          ['Чим «Бізнес» відрізняється від звичайного безліміту?', 'У документах немає підпису бота, а підтримка відповідає в пріоритетному порядку. Звичайний безліміт дешевший, але підпис залишається.'],
+          ['Чи можна оплатити за рахунком або карткою?', 'Зараз оплата лише в Telegram (Telegram Stars). Якщо потрібна оплата за рахунком — напишіть у підтримку бота, обговоримо.'],
+          ['Що буде, коли термін закінчиться?', 'Підписка закінчиться, документи знову будуть із підписом бота. Продовжити можна тим самим способом.'],
+          ['Куди потрапляють дані клієнтів?', 'Відповіді використовуються лише для формування документа і не передаються третім особам.'],
+        ],
+        cta: 'Підключити «Бізнес»',
+        all: 'Усі тарифи',
+        note: 'Шаблони документів мають інформаційний характер і не є юридичною консультацією.',
+      },
     },
   },
 };
@@ -210,7 +287,7 @@ ${body}
 <footer class="site-footer">
   <div class="container">
     <div>© ${YEAR} ${esc(brand)}. ${s.footer}</div>
-    <div><a href="${botLink()}">Telegram</a></div>
+    <div><a href="${prefix}${L.dir ? `${L.dir}/` : ''}biz.html">${s.bizNav}</a> · <a href="${botLink()}">Telegram</a></div>
   </div>
 </footer>
 </body>
@@ -231,7 +308,7 @@ function buildIndex(langKey) {
   const L = LANGS[langKey];
   const s = L.s;
   const prefix = L.dir ? '../' : '';
-  const vars = { free: L.freeLine, freeLong: L.freeLineLong, n: L.templates.length, days: config.proDays };
+  const vars = { free: L.freeLine, freeLong: L.freeLineLong, n: L.templates.length, days: config.proDays, bdays: config.bizDays };
   const body = `
 <section class="hero">
   <div class="container">
@@ -277,6 +354,7 @@ function buildIndex(langKey) {
       <div class="price"><h3>${s.priceFreeTitle}</h3><div class="amount">0 ⭐</div><p>${s.priceFreeText}</p></div>
       <div class="price"><h3>${s.priceOne}</h3><div class="amount">${config.priceDoc} ⭐</div><p>${s.priceOneText}</p></div>
       <div class="price best"><h3>${fill(s.pricePro, vars)}</h3><div class="amount">${config.pricePro} ⭐</div><p>${s.priceProText}</p><ul>${s.priceProItems.map((i) => `<li>${i}</li>`).join('')}</ul></div>
+      <div class="price"><h3>${fill(s.priceBiz, { days: config.bizDays })}</h3><div class="amount">${config.priceBiz} ⭐</div><p>${s.priceBizText}</p><ul>${s.priceBizItems.map((i) => `<li>${i}</li>`).join('')}</ul><p class="more"><a href="${L.dir ? `${L.dir}/` : ''}biz.html">${s.priceBizMore}</a></p></div>
     </div>
     <p class="note">${s.priceNote}</p>
   </div>
@@ -320,6 +398,99 @@ function buildIndex(langKey) {
     prefix,
     langPrefix: '',
     canonical: siteUrl ? `${siteUrl}/${L.dir ? `${L.dir}/` : ''}` : '',
+    jsonLd,
+    body,
+  });
+}
+
+function buildBiz(langKey) {
+  const L = LANGS[langKey];
+  const s = L.s;
+  const b = s.biz;
+  const prefix = L.dir ? '../' : '';
+  const vars = { brand, price: config.priceBiz, days: config.bizDays, n: L.templates.length, uah: uahApprox(config.priceBiz) };
+  const body = `
+<section class="hero">
+  <div class="container">
+    <h1>${b.h1}</h1>
+    <p class="lead">${b.lead}</p>
+    <div class="actions">
+      <a class="btn" href="${botLink('biz')}">${b.cta}</a>
+      <a class="btn btn-ghost" href="${L.dir ? `${L.dir}/` : ''}index.html#pricing">${b.all}</a>
+    </div>
+    <div class="points">
+      <span>${fill(b.price, vars)}</span>
+      <span>${L.templates.length} ${langKey === 'ua' ? 'шаблонів' : 'шаблонов'}</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <div class="prices">
+      <div class="price best"><h3>${b.h1}</h3><div class="amount">${config.priceBiz} ⭐</div><p>${fill(b.priceNote, vars)}</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <div class="cards">
+      ${b.items.map(([title, text]) => `<div class="card"><h3>${title}</h3><p>${fill(text, vars)}</p></div>`).join('\n      ')}
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <h2>${b.who}</h2>
+    <div class="cards">
+      ${b.whoItems.map((w) => `<div class="card"><p>${w}</p></div>`).join('\n      ')}
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <h2>${b.how}</h2>
+    <div class="steps">
+      ${b.steps.map(([title, text], i) => `<div class="step"><div class="num">${i + 1}</div><h3>${title}</h3><p>${text}</p></div>`).join('\n      ')}
+    </div>
+  </div>
+</section>
+
+<section class="faq">
+  <div class="container">
+    <h2>${b.faq}</h2>
+    ${b.faqItems.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n    ')}
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <div class="cta">
+      <div>
+        <h2>${b.cta}</h2>
+        <p>${fill(b.price, vars)}</p>
+      </div>
+      <a class="btn" href="${botLink('biz')}">${s.openBot}</a>
+    </div>
+    <p class="note">${b.note}</p>
+  </div>
+</section>`;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: b.faqItems.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+  };
+
+  return layout(langKey, {
+    title: fill(b.title, vars),
+    description: fill(b.desc, vars),
+    prefix,
+    langPrefix: '',
+    canonical: siteUrl ? `${siteUrl}/${L.dir ? `${L.dir}/` : ''}biz.html` : '',
     jsonLd,
     body,
   });
@@ -514,6 +685,8 @@ for (const langKey of ['ru', 'ua']) {
   const urlPrefix = L.dir ? `${L.dir}/` : '';
   fs.writeFileSync(path.join(base, 'index.html'), buildIndex(langKey));
   urls.push(urlPrefix);
+  fs.writeFileSync(path.join(base, 'biz.html'), buildBiz(langKey));
+  urls.push(`${urlPrefix}biz.html`);
   for (const t of L.templates) {
     const id = L.docId(t);
     fs.writeFileSync(path.join(base, 'docs', `${id}.html`), buildDocPage(t, langKey));

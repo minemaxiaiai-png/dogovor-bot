@@ -154,6 +154,8 @@ h3 { font-size: 18px; margin: 0 0 6px; color: var(--ink); }
 
 .price ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
 
+.price p.more { margin-top: 12px; }
+
 .faq details { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 10px; }
 
 .faq summary { font-weight: 600; cursor: pointer; color: var(--ink); }

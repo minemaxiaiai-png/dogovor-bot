@@ -79,6 +79,7 @@ db.exec(`
 
 const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
 if (!userCols.includes('lang')) db.exec("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'ru'");
+if (!userCols.includes('biz_until')) db.exec('ALTER TABLE users ADD COLUMN biz_until INTEGER NOT NULL DEFAULT 0');
 const payCols = db.prepare('PRAGMA table_info(payments)').all().map((c) => c.name);
 if (!payCols.includes('refunded')) db.exec('ALTER TABLE payments ADD COLUMN refunded INTEGER NOT NULL DEFAULT 0');
 
@@ -121,6 +122,10 @@ export function updateUser(id, fields) {
 
 export function isPro(user) {
   return !!user && user.pro_until > Date.now();
+}
+
+export function isBiz(user) {
+  return !!user && user.biz_until > Date.now();
 }
 
 export function getActiveSession(chatId) {
@@ -205,6 +210,7 @@ export function stats() {
     revenue: db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE refunded = 0').get().n,
     revenueToday: db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE refunded = 0 AND created_at > ?').get(day).n,
     proUsers: count('SELECT COUNT(*) AS n FROM users WHERE pro_until > ?', Date.now()),
+    bizUsers: count('SELECT COUNT(*) AS n FROM users WHERE biz_until > ?', Date.now()),
     started: count("SELECT COUNT(*) AS n FROM events WHERE name = 'doc_start'"),
     paidSessions: count("SELECT COUNT(*) AS n FROM events WHERE name = 'doc_paid'"),
   };
@@ -229,6 +235,7 @@ export function adminStats() {
     revenue: db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE refunded = 0').get().n,
     revenueToday: db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE refunded = 0 AND created_at > ?').get(day).n,
     proUsers: count('SELECT COUNT(*) AS n FROM users WHERE pro_until > ?', now),
+    bizUsers: count('SELECT COUNT(*) AS n FROM users WHERE biz_until > ?', now),
     blocked: count('SELECT COUNT(*) AS n FROM users WHERE blocked = 1'),
     started: count("SELECT COUNT(*) AS n FROM events WHERE name = 'doc_start'"),
     paidSessions: count("SELECT COUNT(*) AS n FROM events WHERE name = 'doc_paid'"),
@@ -249,6 +256,9 @@ export function segmentIds(filter = 'all') {
   else if (filter === 'paid') sql += ' AND id IN (SELECT DISTINCT chat_id FROM payments WHERE refunded = 0)';
   else if (filter === 'pro') {
     sql += ' AND pro_until > ?';
+    params.push(Date.now());
+  } else if (filter === 'biz') {
+    sql += ' AND biz_until > ?';
     params.push(Date.now());
   }
   return db.prepare(sql).all(...params).map((r) => r.id);
@@ -322,6 +332,19 @@ export function grantPro(chatId, days) {
 
 export function revokePro(chatId) {
   db.prepare('UPDATE users SET pro_until = 0 WHERE id = ?').run(chatId);
+  return getUser(chatId);
+}
+
+export function grantBiz(chatId, days) {
+  const u = getUser(chatId);
+  if (!u) return null;
+  const base = Math.max(Date.now(), u.biz_until || 0);
+  db.prepare('UPDATE users SET biz_until = ? WHERE id = ?').run(base + days * 86400000, chatId);
+  return getUser(chatId);
+}
+
+export function revokeBiz(chatId) {
+  db.prepare('UPDATE users SET biz_until = 0 WHERE id = ?').run(chatId);
   return getUser(chatId);
 }
 

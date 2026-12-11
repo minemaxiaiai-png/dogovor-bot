@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { getTemplate } from './templates/index.js';
-import { priceDoc, pricePro, freeDocs } from './settings.js';
+import { priceDoc, pricePro, priceBiz, freeDocs } from './settings.js';
 import {
   adminStats,
   allPayments,
@@ -15,11 +15,13 @@ import {
   getPromo,
   getUser,
   grantDocs,
+  grantBiz,
   grantPro,
   listPromos,
   markRefunded,
   recentPayments,
   recentUsers,
+  revokeBiz,
   revokePro,
   segmentCount,
   segmentIds,
@@ -38,7 +40,8 @@ const kb = (rows) => ({ inline_keyboard: rows });
 const BACK = [B('◀️ В меню', 'adm:menu')];
 const CANCEL = (to) => [B('❌ Отмена', to)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SET_LABELS = { price_doc: 'цена документа', price_pro: 'цена безлимита', free_docs: 'бесплатных документов новым' };
+const SET_LABELS = { price_doc: 'цена документа', price_pro: 'цена безлимита', price_biz: 'цена тарифа «Бизнес»', free_docs: 'бесплатных документов новым' };
+const KIND_LABELS = { doc: 'документ', pro: 'безлимит', biz: 'бизнес' };
 
 let tg = null;
 let botUsername = '';
@@ -101,7 +104,7 @@ async function showStats(chatId, mid) {
     `Страна: РФ ${st.lang.ru}, Украина ${st.lang.ua}\n` +
     `Документов выдано: ${st.docsDone} (за сутки ${st.docsToday})\n` +
     `Платежей: ${st.payments}, выручка ${st.revenue} ⭐ (за сутки ${st.revenueToday} ⭐)\n` +
-    `Активных безлимитов: ${st.proUsers}, заблокировано: ${st.blocked}\n\n` +
+    `Активных безлимитов: ${st.proUsers}, тариф «Бизнес»: ${st.bizUsers}, заблокировано: ${st.blocked}\n\n` +
     '<b>Воронка</b>\n' +
     `Начато заполнений: ${st.started}\nВыдано бесплатно: ${st.freeSessions}\nОплачено: ${st.paidSessions} (${conv}% от начатых)`;
   await edit(chatId, mid, text, kb([[B('🔄 Обновить', 'adm:stats'), B('🏆 Топ документов', 'adm:top')], BACK]));
@@ -129,12 +132,14 @@ async function showUser(chatId, mid, id) {
     `<b>👤 ${esc(u.first_name || 'Без имени')}</b>${u.username ? ` @${esc(u.username)}` : ''}\n` +
     `ID: <code>${u.id}</code>\nСтрана: ${u.lang === 'ua' ? 'Украина' : 'РФ'}\nРегистрация: ${fmtDate(u.created_at)}\n` +
     `Бесплатных документов: ${u.free_left}\nБезлимит: ${u.pro_until > Date.now() ? `до ${fmtDate(u.pro_until)}` : 'нет'}\n` +
+    `Бизнес: ${u.biz_until > Date.now() ? `до ${fmtDate(u.biz_until)}` : 'нет'}\n` +
     `Документов получено: ${sum.docs}\nОплат: ${sum.payments} на ${sum.revenue} ⭐\nПригласил: ${sum.refs}\n` +
     (u.blocked ? '⛔ Заблокирован\n' : '');
   const rows = [
     [B('+1 документ', `adm:grant:${id}:1`), B('+5', `adm:grant:${id}:5`), B('Своё число', `adm:grantq:${id}`)],
     [B('Безлимит 7 дн.', `adm:pro:${id}:7`), B('30 дн.', `adm:pro:${id}:30`), B('365 дн.', `adm:pro:${id}:365`)],
     [B('Свой срок', `adm:proq:${id}`), B('Снять безлимит', `adm:unpro:${id}`)],
+    [B('💼 Бизнес 30 дн.', `adm:biz:${id}:30`), B('Свой срок', `adm:bizq:${id}`), B('Снять бизнес', `adm:unbiz:${id}`)],
     [B('Обнулить бесплатные', `adm:zero:${id}`), B(u.blocked ? 'Разблокировать' : 'Заблокировать', `adm:block:${id}`)],
     [B('✉️ Написать', `adm:msg:${id}`), B('◀️ К пользователям', 'adm:users')],
   ];
@@ -145,7 +150,7 @@ async function showBroadcast(chatId, mid) {
   const rows = [
     [B(`Всем (${segmentCount('all')})`, 'adm:bc:all'), B(`РФ (${segmentCount('ru')})`, 'adm:bc:ru')],
     [B(`Украина (${segmentCount('ua')})`, 'adm:bc:ua'), B(`Платным (${segmentCount('paid')})`, 'adm:bc:paid')],
-    [B(`С безлимитом (${segmentCount('pro')})`, 'adm:bc:pro')],
+    [B(`С безлимитом (${segmentCount('pro')})`, 'adm:bc:pro'), B(`С тарифом «Бизнес» (${segmentCount('biz')})`, 'adm:bc:biz')],
     BACK,
   ];
   await edit(chatId, mid, '<b>📢 Рассылка</b>\n\nКому отправим?', kb(rows));
@@ -173,7 +178,7 @@ async function showPayments(chatId, mid) {
   const lines = rows.length
     ? rows.map(
         (p) =>
-          `${fmtDateTime(p.created_at)} · ${p.username ? `@${esc(p.username)}` : p.chat_id} · ${p.kind === 'pro' ? 'безлимит' : 'документ'} · ${p.amount} ⭐${p.refunded ? ' (возврат)' : ''}`,
+          `${fmtDateTime(p.created_at)} · ${p.username ? `@${esc(p.username)}` : p.chat_id} · ${KIND_LABELS[p.kind] || p.kind} · ${p.amount} ⭐${p.refunded ? ' (возврат)' : ''}`,
       )
     : ['Платежей пока нет.'];
   await edit(chatId, mid, `<b>💳 Последние платежи</b>\n\n${lines.join('\n')}`, kb([[B('↩️ Возврат', 'adm:refund'), B('📥 CSV', 'adm:csv')], BACK]));
@@ -183,7 +188,7 @@ async function sendCsv(chatId) {
   const rows = allPayments();
   const header = 'Дата;ID;Username;Тип;Сумма;Charge ID;Возврат';
   const lines = rows.map((p) =>
-    [fmtDateTime(p.created_at), p.chat_id, p.username || '', p.kind === 'pro' ? 'безлимит' : 'документ', p.amount, p.charge_id, p.refunded ? 'да' : 'нет'].join(';'),
+    [fmtDateTime(p.created_at), p.chat_id, p.username || '', KIND_LABELS[p.kind] || p.kind, p.amount, p.charge_id, p.refunded ? 'да' : 'нет'].join(';'),
   );
   const csv = `\uFEFF${[header, ...lines].join('\r\n')}\r\n`;
   await tg.sendDocument(chatId, Buffer.from(csv, 'utf8'), `payments_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv', {
@@ -194,11 +199,11 @@ async function sendCsv(chatId) {
 async function showSettings(chatId, mid) {
   const text =
     '<b>⚙️ Настройки</b>\n\n' +
-    `Цена документа: ${priceDoc()} ⭐\nЦена безлимита: ${pricePro()} ⭐\nБесплатных документов новым: ${freeDocs()}\nСрок безлимита: ${config.proDays} дней\n\n` +
+    `Цена документа: ${priceDoc()} ⭐\nЦена безлимита: ${pricePro()} ⭐\nЦена тарифа «Бизнес»: ${priceBiz()} ⭐\nБесплатных документов новым: ${freeDocs()}\nСрок безлимита: ${config.proDays} дней\nСрок тарифа «Бизнес»: ${config.bizDays} дней\n\n` +
     'Нажми на параметр, чтобы изменить. Цены на сайте обновляются после <code>npm run publish</code>.';
   const rows = [
     [B('Цена документа', 'adm:sk:price_doc'), B('Цена безлимита', 'adm:sk:price_pro')],
-    [B('Бесплатных новым', 'adm:sk:free_docs')],
+    [B('Цена «Бизнес»', 'adm:sk:price_biz'), B('Бесплатных новым', 'adm:sk:free_docs')],
     BACK,
   ];
   await edit(chatId, mid, text, kb(rows));
@@ -271,6 +276,15 @@ export async function onAdminCallback(cq) {
       return edit(chatId, mid, 'На сколько дней выдать безлимит? Отправь число.', kb([CANCEL(`adm:u:${a1}`)]));
     case 'unpro':
       revokePro(Number(a1));
+      return showUser(chatId, mid, Number(a1));
+    case 'biz':
+      grantBiz(Number(a1), Number(a2));
+      return showUser(chatId, mid, Number(a1));
+    case 'bizq':
+      setAdminState(chatId, `biz_days:${a1}`, { msgId: mid });
+      return edit(chatId, mid, 'На сколько дней выдать тариф «Бизнес»? Отправь число.', kb([CANCEL(`adm:u:${a1}`)]));
+    case 'unbiz':
+      revokeBiz(Number(a1));
       return showUser(chatId, mid, Number(a1));
     case 'zero':
       setFreeDocs(Number(a1), 0);
@@ -353,7 +367,7 @@ export async function onAdminText(chatId, text) {
     return true;
   }
 
-  if (action === 'grant_docs' || action === 'pro_days') {
+  if (action === 'grant_docs' || action === 'pro_days' || action === 'biz_days') {
     const id = Number(arg);
     const n = parseInt(t, 10);
     const max = action === 'grant_docs' ? 1000 : 3650;
@@ -363,6 +377,7 @@ export async function onAdminText(chatId, text) {
     }
     clearAdminState(chatId);
     if (action === 'grant_docs') grantDocs(id, n);
+    else if (action === 'biz_days') grantBiz(id, n);
     else grantPro(id, n);
     await showUser(chatId, mid, id);
     return true;
@@ -412,7 +427,7 @@ export async function onAdminText(chatId, text) {
 
   if (action === 'set') {
     const n = parseInt(t, 10);
-    const limits = { price_doc: [1, 10000], price_pro: [1, 100000], free_docs: [0, 100] }[arg];
+    const limits = { price_doc: [1, 10000], price_pro: [1, 100000], price_biz: [1, 100000], free_docs: [0, 100] }[arg];
     if (!limits || !Number.isInteger(n) || n < limits[0] || n > limits[1]) {
       await edit(chatId, mid, `Нужно число от ${limits ? limits[0] : 0} до ${limits ? limits[1] : 0}.`, kb([CANCEL('adm:set')]));
       return true;
