@@ -32,7 +32,16 @@ export function createBot(token) {
   return {
     tg,
     async start() {
-      await setup();
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await setup();
+          break;
+        } catch (e) {
+          console.error(`[setup] попытка ${attempt}: ${e.message}`);
+          if (attempt >= 10) throw e;
+          await sleep(5000);
+        }
+      }
       running = true;
       loop();
     },
