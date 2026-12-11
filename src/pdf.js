@@ -23,8 +23,8 @@ function drawBlock(doc, b, width) {
       doc.font(FONT).fontSize(SIZE);
       break;
     case 'p': {
-      const opts = { lineGap: 3, align: b.center ? 'center' : 'both' };
-      if (!b.center) opts.indent = INDENT;
+      const opts = { lineGap: 3, align: b.right ? 'right' : b.center ? 'center' : 'both' };
+      if (!b.center && !b.right) opts.indent = INDENT;
       doc.font(b.bold ? FONT_BOLD : FONT).text(b.text, opts);
       doc.font(FONT);
       doc.moveDown(0.25);

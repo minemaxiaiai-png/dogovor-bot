@@ -36,7 +36,7 @@ export function toHtml(blocks) {
     .map((b) => {
       if (b.t === 'h') return `<h2 class="doc-h">${esc(b.text)}</h2>`;
       if (b.t === 'p') {
-        const cls = ['doc-p', b.center ? 'center' : '', b.bold ? 'bold' : ''].filter(Boolean).join(' ');
+        const cls = ['doc-p', b.center ? 'center' : '', b.right ? 'right' : '', b.bold ? 'bold' : ''].filter(Boolean).join(' ');
         return `<p class="${cls}">${esc(b.text)}</p>`;
       }
       if (b.t === 'ul') return `<ul class="doc-ul">${b.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;

@@ -267,3 +267,5 @@ h3 { font-size: 18px; margin: 0 0 6px; color: var(--ink); }
 .cta-inline h3 { margin: 0 0 4px; }
 .cta-inline p { margin: 0; color: var(--muted); font-size: 15px; }
 .cta-inline .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.paper .doc-p.right { text-align: right; text-indent: 0; }

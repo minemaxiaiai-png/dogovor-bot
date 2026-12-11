@@ -27,11 +27,11 @@ const gridBorders = { top: THIN, bottom: THIN, left: THIN, right: THIN, insideHo
 
 const run = (text, bold = false, size = SIZE) => new TextRun({ text: String(text), font: FONT, size, bold });
 
-function paragraph(text, { center = false, bold = false, noIndent = false, align } = {}) {
-  const alignment = center ? AlignmentType.CENTER : align === 'left' ? AlignmentType.LEFT : AlignmentType.JUSTIFIED;
+function paragraph(text, { center = false, bold = false, noIndent = false, align, right = false } = {}) {
+  const alignment = right ? AlignmentType.RIGHT : center ? AlignmentType.CENTER : align === 'left' ? AlignmentType.LEFT : AlignmentType.JUSTIFIED;
   return new Paragraph({
     alignment,
-    indent: center || noIndent ? undefined : { firstLine: 709 },
+    indent: center || right || noIndent ? undefined : { firstLine: 709 },
     spacing: { after: 100, line: 276 },
     children: [run(text, bold)],
   });
@@ -54,7 +54,7 @@ function blockToDocx(b) {
     case 'h':
       return [heading(b.text)];
     case 'p':
-      return [paragraph(b.text, { center: b.center, bold: b.bold })];
+      return [paragraph(b.text, { center: b.center, bold: b.bold, right: b.right })];
     case 'ul':
       return b.items.map((item) => new Paragraph({
         alignment: AlignmentType.JUSTIFIED,

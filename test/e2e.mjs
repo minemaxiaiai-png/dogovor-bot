@@ -468,6 +468,51 @@ try {
   await waitFor(() => mock.state.documents.length >= docsAdm + 2, 'админ получил документ');
   assert(mock.state.invoices.length === invoicesBefore + 1, 'админу счёт не выставляется');
 
+  // 11. Документы для учителей и бухгалтеров
+  useChat(6006, 'Учитель');
+  const sVac = await fillDoc('zayavlenie-o-predostavlenii-otpuska', {
+    employer: 'Директору ГБОУ «Школа № 1» Иванову И.И.',
+    applicant: 'Петрова Мария Сергеевна',
+    vacation_type: 'annual',
+    start_date: '01.07.2026',
+    end_date: '14.07.2026',
+    date: '20.06.2026',
+  });
+  assert(sVac.status === 'confirm', 'заявление на отпуск заполнено');
+  await click('go:' + sVac.id);
+  files = await grabDocs('zayavlenie-na-otpusk');
+  p = await pdfText(files.pdf);
+  d = docxText(files.docx);
+  checkClean(p.text, 'PDF заявления на отпуск');
+  checkClean(d, 'DOCX заявления на отпуск');
+  for (const needle of ['ЗАЯВЛЕНИЕ', 'ежегодный оплачиваемый отпуск', '14 календарных дней', 'Петрова Мария Сергеевна']) {
+    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
+    assert(d.includes(needle), `DOCX содержит «${needle}»`);
+  }
+
+  useChat(7007, 'Бухгалтер');
+  const sAct = await fillDoc('akt-nadanykh-poslug-ua', {
+    city: 'Київ',
+    date: 'сьогодні',
+    basis: 'договір про надання послуг № 5 від 10.01.2026',
+    executor: 'ФОП Іваненко Іван Іванович',
+    customer: 'ТОВ «Ромашка»',
+    period: 'за березень 2026 року',
+    services: 'ведення бухгалтерського обліку',
+    amount: '12000',
+  });
+  assert(sAct.status === 'confirm', 'акт наданих послуг заповнено');
+  await click('go:' + sAct.id);
+  files = await grabDocs('akt-nadanykh-poslug-ua');
+  p = await pdfText(files.pdf);
+  d = docxText(files.docx);
+  checkClean(p.text, 'PDF акту');
+  checkClean(d, 'DOCX акту');
+  for (const needle of ['АКТ НАДАНИХ ПОСЛУГ', 'ФОП Іваненко Іван Іванович', '12 000 (дванадцять тисяч) гривень']) {
+    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
+    assert(d.includes(needle), `DOCX содержит «${needle}»`);
+  }
+
   console.log(`OK — проверок пройдено: ${checks}`);
   console.log(`Файлы: ${OUT}`);
 } catch (e) {
