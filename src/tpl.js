@@ -243,3 +243,8 @@ export function signerUa(v, p) {
   if (type === 'tov') return String(v[`${p}_sign`]).split(',')[0].trim();
   return v[p];
 }
+
+export function yearsUa(n) {
+  if (!has(n)) return '______';
+  return `${n} ${plural(Number(n), 'рік', 'роки', 'років')}`;
+}

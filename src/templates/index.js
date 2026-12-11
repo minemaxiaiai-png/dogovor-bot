@@ -2,9 +2,10 @@ import realty from './realty.js';
 import money from './money.js';
 import business from './business.js';
 import protect from './protect.js';
+import extra from './extra.js';
 import { templatesUa } from './ua/index.js';
 
-export const templates = [...realty, ...money, ...business, ...protect].map((t) => ({ lang: 'ru', ...t }));
+export const templates = [...realty, ...money, ...business, ...protect, ...extra].map((t) => ({ lang: 'ru', ...t }));
 export { templatesUa };
 
 export const allTemplates = [...templates, ...templatesUa];
