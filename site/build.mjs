@@ -709,6 +709,7 @@ fs.writeFileSync(
     .join('\n')}\n</urlset>\n`,
 );
 fs.writeFileSync(path.join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n${siteUrl ? `Sitemap: ${siteUrl}/sitemap.xml\n` : ''}`);
+if (config.indexnowKey) fs.writeFileSync(path.join(DIST, `${config.indexnowKey}.txt`), config.indexnowKey);
 
 console.log(`Сайт собран: ${DIST}`);
 console.log(`Страниц: ${urls.length}, бланков: ${templates.length + templatesUa.length}`);

@@ -32,5 +32,6 @@ export const config = {
   googleVerificationFile: process.env.GOOGLE_VERIFICATION_FILE || '',
   googleVerification: process.env.GOOGLE_VERIFICATION || '',
   telegraphToken: process.env.TELEGRAPH_TOKEN || '',
+  indexnowKey: process.env.INDEXNOW_KEY || '',
   promoFooter: process.env.PROMO_FOOTER !== '0' && !!process.env.BOT_USERNAME,
 };
