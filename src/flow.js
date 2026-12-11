@@ -4,18 +4,25 @@ import { tr } from './i18n.js';
 import {
   activeUserIds,
   addEvent,
+  clearAdminState,
   countEvents,
   createSession,
   ensureUser,
   getActiveSession,
+  getAdminState,
   getSession,
   getUser,
+  grantDocs,
+  grantPro,
   isPro,
   recordPayment,
   stats,
   updateSession,
   updateUser,
+  usePromo,
 } from './store.js';
+import { priceDoc, pricePro, freeDocs } from './settings.js';
+import { adminCommands, initAdmin, isAdmin, onAdminCallback, onAdminText, showAdminMenu } from './admin.js';
 import { escapeHtml, groupDigits, normalizeCode, normalizeInn, parseDate, parseMoney, parseNumber, plural } from './format.js';
 import { finalize } from './tpl.js';
 import { toTelegram } from './doc-model.js';
@@ -32,6 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const langOf = (user) => (user && user.lang === 'ua' ? 'ua' : 'ru');
 const docLang = (doc) => (doc && doc.lang === 'ua' ? 'ua' : 'ru');
 const supportLine = (lang) => (config.support ? tr(lang, 'support_line', { support: esc(config.support) }) : '');
+const unlimited = (user) => !!user && (isAdmin(user.id) || isPro(user));
 
 export function init(telegram) {
   tg = telegram;
@@ -53,9 +61,18 @@ export async function setup() {
     { command: 'lang', description: 'Страна / Країна' },
     { command: 'pro', description: 'Тарифы' },
     { command: 'ref', description: 'Пригласить друга' },
+    { command: 'promo', description: 'Промокод' },
     { command: 'help', description: 'Помощь' },
     { command: 'terms', description: 'Условия использования' },
   ]);
+  initAdmin({ tg, botUsername });
+  for (const id of config.adminIds) {
+    try {
+      await tg.call('setMyCommands', { commands: adminCommands(), scope: { type: 'chat', chat_id: id } });
+    } catch (e) {
+      console.error('[admin] не удалось задать команды админа:', e.message);
+    }
+  }
 }
 
 const label = (f, v) => (typeof f.label === 'function' ? f.label(v) : f.label);
@@ -79,7 +96,8 @@ function display(f, value) {
 }
 
 function freeLine(lang) {
-  return config.freeDocs === 1 ? tr(lang, 'free_1') : tr(lang, 'free_n', { n: config.freeDocs });
+  const n = freeDocs();
+  return n === 1 ? tr(lang, 'free_1') : tr(lang, 'free_n', { n });
 }
 
 function freeWord(lang, n) {
@@ -114,7 +132,7 @@ function menuText(lang) {
 }
 
 function helpText(lang) {
-  return tr(lang, 'help', { doc: config.priceDoc, days: config.proDays, pro: config.pricePro, free: freeLine(lang), support: supportLine(lang) });
+  return tr(lang, 'help', { doc: priceDoc(), days: config.proDays, pro: pricePro(), free: freeLine(lang), support: supportLine(lang) });
 }
 
 function termsText(lang) {
@@ -122,8 +140,11 @@ function termsText(lang) {
 }
 
 function proText(user, lang) {
-  const status = isPro(user) ? tr(lang, 'pro_status_active', { date: new Date(user.pro_until).toLocaleDateString('ru-RU') }) : tr(lang, 'pro_status_free', { n: user.free_left });
-  return tr(lang, 'pro_title', { doc: config.priceDoc, days: config.proDays, pro: config.pricePro, status });
+  let status;
+  if (isAdmin(user.id)) status = tr(lang, 'admin_unlimited');
+  else if (isPro(user)) status = tr(lang, 'pro_status_active', { date: new Date(user.pro_until).toLocaleDateString('ru-RU') });
+  else status = tr(lang, 'pro_status_free', { n: user.free_left });
+  return tr(lang, 'pro_title', { doc: priceDoc(), days: config.proDays, pro: pricePro(), status });
 }
 
 function refText(user, lang) {
@@ -210,6 +231,7 @@ async function askStep(chatId, sessionId, errorText = null) {
 async function startDoc(chatId, docId) {
   const doc = getTemplate(docId);
   if (!doc) return;
+  clearAdminState(chatId);
   const user = getUser(chatId);
   if (user && user.lang !== doc.lang) updateUser(chatId, { lang: doc.lang });
   const s = createSession(chatId, docId);
@@ -253,14 +275,15 @@ async function showConfirm(chatId, sessionId) {
   const user = getUser(chatId);
   const lines = visible(doc, s.answers).map(({ f }) => `• ${esc(label(f, s.answers))}: <b>${esc(display(f, s.answers[f.key]).slice(0, 90))}</b>`);
   const preview = toTelegram(finalize(doc.build(s.answers)), 450);
-  const free = config.devFree || isPro(user) || user.free_left > 0;
+  const free = config.devFree || unlimited(user) || user.free_left > 0;
   let tail;
-  if (isPro(user)) tail = tr(lang, 'confirm_pro');
+  if (isAdmin(user.id)) tail = tr(lang, 'admin_unlimited');
+  else if (isPro(user)) tail = tr(lang, 'confirm_pro');
   else if (user.free_left > 0) tail = tr(lang, 'confirm_free');
-  else tail = tr(lang, 'confirm_paid', { price: config.priceDoc });
+  else tail = tr(lang, 'confirm_paid', { price: priceDoc() });
   const text = `${tr(lang, 'confirm_title')}\n\n${lines.join('\n')}\n\n${tr(lang, 'confirm_preview')}\n${preview}\n\n${tail}`;
   const kb = [
-    [btn(free ? tr(lang, 'btn_get') : tr(lang, 'btn_get_paid', { price: config.priceDoc }), `go:${s.id}`)],
+    [btn(free ? tr(lang, 'btn_get') : tr(lang, 'btn_get_paid', { price: priceDoc() }), `go:${s.id}`)],
     [btn(tr(lang, 'btn_edit'), 'edit'), btn(tr(lang, 'btn_restart'), `d:${doc.id}`)],
     [btn(tr(lang, 'btn_cancel'), 'cancel')],
   ];
@@ -302,8 +325,8 @@ async function go(chatId, sessionId) {
     return tg.sendMessage(chatId, tr(lang, 'invoice_already'));
   }
   const user = getUser(chatId);
-  if (config.devFree || isPro(user) || user.free_left > 0) {
-    if (!config.devFree && !isPro(user)) updateUser(chatId, { free_left: user.free_left - 1 });
+  if (config.devFree || unlimited(user) || user.free_left > 0) {
+    if (!config.devFree && !unlimited(user)) updateUser(chatId, { free_left: user.free_left - 1 });
     addEvent(chatId, 'doc_free', { doc: s.doc_id });
     return deliver(chatId, s.id);
   }
@@ -314,7 +337,7 @@ async function go(chatId, sessionId) {
     description: tr(lang, 'invoice_desc', { title: doc.title }).slice(0, 250),
     payload: `doc:${s.id}`,
     currency: 'XTR',
-    prices: [{ label: doc.short, amount: config.priceDoc }],
+    prices: [{ label: doc.short, amount: priceDoc() }],
   });
   addEvent(chatId, 'invoice_sent', { doc: s.doc_id });
   await renderMessage(chatId, s, tr(lang, 'invoice_sent', { short: esc(doc.short) }), { inline_keyboard: [[btn(tr(lang, 'btn_cancel'), 'cancel')]] });
@@ -376,7 +399,7 @@ async function cancel(chatId) {
 
 async function showPro(chatId, lang) {
   const user = getUser(chatId);
-  const kb = isPro(user) ? { inline_keyboard: [[btn(tr(lang, 'btn_menu'), 'menu')]] } : { inline_keyboard: [[btn(tr(lang, 'btn_buy_pro', { price: config.pricePro }), 'buypro')]] };
+  const kb = unlimited(user) ? { inline_keyboard: [[btn(tr(lang, 'btn_menu'), 'menu')]] } : { inline_keyboard: [[btn(tr(lang, 'btn_buy_pro', { price: pricePro() }), 'buypro')]] };
   await tg.sendMessage(chatId, proText(user, lang), { reply_markup: kb });
 }
 
@@ -388,7 +411,7 @@ async function buyPro(chatId, lang) {
     description: tr(lang, 'pro_invoice_desc'),
     payload: 'pro:0',
     currency: 'XTR',
-    prices: [{ label: tr(lang, 'pro_invoice_title'), amount: config.pricePro }],
+    prices: [{ label: tr(lang, 'pro_invoice_title'), amount: pricePro() }],
   });
 }
 
@@ -452,6 +475,23 @@ function adminStatsText() {
   );
 }
 
+async function activatePromo(chatId, code) {
+  const user = getUser(chatId);
+  const lang = langOf(user);
+  const res = usePromo(String(code).trim().toUpperCase(), chatId);
+  if (!res.ok) {
+    const key = { not_found: 'promo_not_found', inactive: 'promo_inactive', limit: 'promo_limit', used: 'promo_used' }[res.error];
+    return tg.sendMessage(chatId, tr(lang, key));
+  }
+  const p = res.promo;
+  if (p.kind === 'docs') {
+    grantDocs(chatId, p.amount);
+    return tg.sendMessage(chatId, tr(lang, 'promo_docs', { n: p.amount, word: freeWord(lang, p.amount) }));
+  }
+  grantPro(chatId, p.amount);
+  return tg.sendMessage(chatId, tr(lang, 'promo_days', { n: p.amount, word: plural(p.amount, tr(lang, 'day_1'), tr(lang, 'day_2'), tr(lang, 'day_5')) }));
+}
+
 async function onCommand(msg, text) {
   const chatId = msg.chat.id;
   const [cmdRaw, ...rest] = text.trim().split(/\s+/);
@@ -468,10 +508,17 @@ async function onCommand(msg, text) {
       if (id && id !== from.id) refBy = id;
     }
     user = ensureUser(from, refBy);
+    if (user.blocked) return;
     const deepDoc = payload.startsWith('doc_') ? getTemplate(payload.slice(4)) : null;
     if (deepDoc) {
       await tg.sendMessage(chatId, tr(docLang(deepDoc), 'deep_intro', { title: esc(deepDoc.title) }));
       return startDoc(chatId, deepDoc.id);
+    }
+    if (payload.startsWith('promo_')) {
+      await activatePromo(chatId, payload.slice(6));
+      if (isNew) return sendLangChoice(chatId);
+      const l0 = langOf(user);
+      return tg.sendMessage(chatId, menuText(l0), { reply_markup: mainMenuKeyboard(chatId, l0) });
     }
     if (isNew) return sendLangChoice(chatId);
     const l = langOf(user);
@@ -479,6 +526,7 @@ async function onCommand(msg, text) {
   }
 
   user = ensureUser(from);
+  if (user.blocked) return;
   const lang = langOf(user);
   switch (cmd) {
     case '/menu':
@@ -495,6 +543,12 @@ async function onCommand(msg, text) {
       return sendLangChoice(chatId);
     case '/id':
       return tg.sendMessage(chatId, tr(lang, 'your_id', { id: chatId }));
+    case '/promo':
+      if (!payload) return tg.sendMessage(chatId, tr(lang, 'promo_usage'));
+      return activatePromo(chatId, payload);
+    case '/admin':
+      if (!isAdmin(chatId)) return tg.sendMessage(chatId, tr(lang, 'admin_only'));
+      return showAdminMenu(chatId);
     case '/stats':
       if (!config.adminIds.includes(chatId)) return tg.sendMessage(chatId, tr(lang, 'admin_only'));
       return tg.sendMessage(chatId, adminStatsText());
@@ -534,7 +588,11 @@ async function onMessage(msg) {
   if (msg.successful_payment) return onSuccessfulPayment(msg);
   if (msg.text && msg.text.startsWith('/')) return onCommand(msg, msg.text);
   const user = ensureUser(msg.from);
+  if (user.blocked) return;
   const lang = langOf(user);
+  if (msg.text && isAdmin(chatId) && getAdminState(chatId)) {
+    if (await onAdminText(chatId, msg.text)) return;
+  }
   if (!msg.text) {
     const s = getActiveSession(chatId);
     if (s) await tg.sendMessage(chatId, tr(docLang(getTemplate(s.doc_id)), 'text_only'));
@@ -553,8 +611,13 @@ async function onCallback(cq) {
   if (!chatId || !cq.from) return;
   await tg.answerCallbackQuery(cq.id).catch(() => {});
   const user = ensureUser(cq.from);
+  if (user.blocked) return;
   const lang = langOf(user);
   const data = cq.data || '';
+  if (data.startsWith('adm:')) {
+    if (isAdmin(chatId)) await onAdminCallback(cq);
+    return;
+  }
   const s = getActiveSession(chatId);
 
   if (data.startsWith('d:')) return startDoc(chatId, data.slice(2));

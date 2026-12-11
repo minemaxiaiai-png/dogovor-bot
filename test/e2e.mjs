@@ -19,7 +19,7 @@ process.env.PRICE_DOC = '120';
 process.env.PRICE_PRO = '390';
 
 const { createBot } = await import('../src/bot.js');
-const { getActiveSession, getUser } = await import('../src/store.js');
+const { getActiveSession, getPayment, getUser } = await import('../src/store.js');
 const { getTemplate } = await import('../src/templates/index.js');
 const { unzipSync, strFromU8 } = await import('fflate');
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -357,6 +357,114 @@ try {
     assert(p.text.includes(needle), `PDF содержит «${needle}»`);
     assert(d.includes(needle), `DOCX содержит «${needle}»`);
   }
+
+  // 10. Админ-панель, настройки и промокоды
+  const hasMessage = (sub) => mock.state.messages.some((m) => (m.text || '').includes(sub));
+  useChat(3003, 'Обычный');
+  await sendText('/admin');
+  assert(lastMessage().text.includes('только администратору'), 'обычному пользователю админка недоступна');
+
+  useChat(999, 'Админ');
+  await sendText('/admin');
+  assert(lastMessage().text.includes('Админ-панель'), 'админка открыта');
+  assert(lastMessage().reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'adm:stats'), 'в меню есть статистика');
+
+  await click('adm:stats');
+  assert(lastMessage().text.includes('Пользователей'), 'статистика показана');
+  await click('adm:top');
+  assert(lastMessage().text.includes('Топ документов'), 'топ документов показан');
+
+  await click('adm:users');
+  await click('adm:find');
+  await sendText('1001');
+  assert(lastMessage().text.includes('Бесплатных документов'), 'карточка пользователя открыта');
+
+  const freeBefore = getUser(1001).free_left;
+  await click('adm:grant:1001:5');
+  assert(getUser(1001).free_left === freeBefore + 5, 'начислено 5 бесплатных документов');
+  await click('adm:grantq:1001');
+  await sendText('3');
+  assert(getUser(1001).free_left === freeBefore + 8, 'начислено 3 документа своим числом');
+  await click('adm:pro:1001:7');
+  assert(getUser(1001).pro_until > Date.now(), 'выдан безлимит на 7 дней');
+  await click('adm:unpro:1001');
+  assert(getUser(1001).pro_until === 0, 'безлимит снят');
+  await click('adm:block:1001');
+  assert(getUser(1001).blocked === 1, 'пользователь заблокирован');
+  await click('adm:block:1001');
+  assert(getUser(1001).blocked === 0, 'пользователь разблокирован');
+  await click('adm:zero:1001');
+  assert(getUser(1001).free_left === 0, 'бесплатные документы обнулены');
+
+  await click('adm:menu');
+  await click('adm:set');
+  assert(lastMessage().text.includes('Цена документа: 120 ⭐'), 'настройки показаны');
+  await click('adm:sk:price_doc');
+  await sendText('60');
+  assert(lastMessage().text.includes('Цена документа: 60 ⭐'), 'цена документа изменена');
+
+  await click('adm:promo');
+  await click('adm:pnew');
+  await sendText('TESTCODE');
+  await click('adm:pk:docs');
+  await sendText('3');
+  await sendText('2');
+  assert(lastMessage().text.includes('TESTCODE'), 'промокод создан');
+
+  await click('adm:bcast');
+  await click('adm:bc:all');
+  await sendText('Тестовая рассылка');
+  await click('adm:bsend');
+  await waitFor(() => hasMessage('Рассылка отправлена'), 'отчёт о рассылке');
+  assert(hasMessage('Рассылка отправлена'), 'рассылка отправлена');
+
+  await click('adm:pay');
+  const docsBeforeCsv = mock.state.documents.length;
+  await click('adm:csv');
+  await waitFor(() => mock.state.documents.length > docsBeforeCsv, 'CSV отправлен');
+  await click('adm:refund');
+  await sendText('charge_1');
+  assert(lastMessage().text.includes('Возврат оформлен'), 'возврат оформлен');
+  assert(getPayment('charge_1').refunded === 1, 'платёж помечен возвращённым');
+
+  useChat(3003, 'Обычный');
+  const base3003 = getUser(3003).free_left;
+  await sendText('/promo TESTCODE');
+  assert(lastMessage().text.includes('Промокод активирован'), 'промокод активирован');
+  assert(getUser(3003).free_left === base3003 + 3, 'начислено 3 документа по промокоду');
+  await sendText('/promo TESTCODE');
+  assert(lastMessage().text.includes('уже использовал'), 'повторное использование запрещено');
+
+  useChat(4004, 'Новый');
+  await sendText('/start promo_TESTCODE');
+  assert(hasMessage('Промокод активирован'), 'промокод по ссылке активирован');
+  useChat(5005, 'Лимит');
+  await sendText('/promo TESTCODE');
+  assert(lastMessage().text.includes('истёк'), 'лимит использований промокода работает');
+
+  const raspiska = {
+    city: 'Москва',
+    date: 'сегодня',
+    author: 'Иванов Иван Иванович',
+    author_pass: 'серия 45 12, № 345678',
+    author_addr: 'г. Москва, ул. Ленина, д. 1',
+    giver: 'Петров Пётр Петрович',
+    amount: '1000',
+  };
+  useChat(1001, 'Тест');
+  const invoicesBefore = mock.state.invoices.length;
+  const sPrice = await fillDoc('raspiska', raspiska);
+  await click('go:' + sPrice.id);
+  await waitFor(() => mock.state.invoices.length === invoicesBefore + 1, 'счёт по новой цене');
+  assert(mock.state.invoices.at(-1).prices[0].amount === 60, 'счёт выставлен по новой цене');
+
+  useChat(999, 'Админ');
+  const docsAdm = mock.state.documents.length;
+  const sAdm = await fillDoc('raspiska', raspiska);
+  assert(lastMessage().text.includes('безлимит навсегда'), 'админу показан вечный безлимит');
+  await click('go:' + sAdm.id);
+  await waitFor(() => mock.state.documents.length >= docsAdm + 2, 'админ получил документ');
+  assert(mock.state.invoices.length === invoicesBefore + 1, 'админу счёт не выставляется');
 
   console.log(`OK — проверок пройдено: ${checks}`);
   console.log(`Файлы: ${OUT}`);
