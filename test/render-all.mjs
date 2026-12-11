@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync, strFromU8 } from 'fflate';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { templates } from '../src/templates/index.js';
+import { allTemplates as templates } from '../src/templates/index.js';
 import { blankValues, finalize } from '../src/tpl.js';
 import { renderPdf } from '../src/pdf.js';
 import { renderDocx } from '../src/docx.js';
@@ -24,6 +24,8 @@ function sample(f, variant = 0) {
       return '12';
     case 'inn':
       return '7707083893';
+    case 'code':
+      return '12345678';
     case 'choice':
       return f.options[variant % f.options.length].value;
     default:

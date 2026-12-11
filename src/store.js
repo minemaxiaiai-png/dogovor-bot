@@ -51,6 +51,9 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_events_name ON events(name);
 `);
 
+const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userCols.includes('lang')) db.exec("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT 'ru'");
+
 const SESSION_TTL = 24 * 60 * 60 * 1000;
 
 export function ensureUser(from, refBy = null) {

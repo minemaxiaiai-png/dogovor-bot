@@ -83,7 +83,7 @@ export function formatDate(dt) {
 
 export function parseDate(input) {
   const s = String(input ?? '').trim().toLowerCase();
-  if (['сегодня', 'today', 'сейчас'].includes(s)) return formatDate(new Date());
+  if (['сегодня', 'today', 'сейчас', 'сьогодні'].includes(s)) return formatDate(new Date());
   const m = s.match(/^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4})$/);
   if (!m) return null;
   let y = Number(m[3]);
@@ -130,4 +130,55 @@ export function normalizeDigits(input) {
 
 export function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+const ONES_M_UA = ['', 'один', 'два', 'три', 'чотири', "п’ять", 'шість', 'сім', 'вісім', "дев’ять"];
+const ONES_F_UA = ['', 'одна', 'дві', 'три', 'чотири', "п’ять", 'шість', 'сім', 'вісім', "дев’ять"];
+const TEENS_UA = ['десять', 'одинадцять', 'дванадцять', 'тринадцять', 'чотирнадцять', "п’ятнадцять", 'шістнадцять', 'сімнадцять', 'вісімнадцять', "дев’ятнадцять"];
+const TENS_UA = ['', '', 'двадцять', 'тридцять', 'сорок', "п’ятдесят", 'шістдесят', 'сімдесят', 'вісімдесят', "дев’яносто"];
+const HUNDREDS_UA = ['', 'сто', 'двісті', 'триста', 'чотириста', "п’ятсот", 'шістсот', 'сімсот', 'вісімсот', "дев’ятьсот"];
+const MONTHS_GEN_UA = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+
+function chunkUa(n, ones) {
+  const h = Math.floor(n / 100) % 10;
+  const t = Math.floor(n / 10) % 10;
+  const u = n % 10;
+  const out = [];
+  if (h) out.push(HUNDREDS_UA[h]);
+  if (t === 1) out.push(TEENS_UA[u]);
+  else {
+    if (t) out.push(TENS_UA[t]);
+    if (u) out.push(ones[u]);
+  }
+  return out.join(' ');
+}
+
+export function numberInWordsUa(n) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  if (n === 0) return 'нуль';
+  const out = [];
+  const b = Math.floor(n / 1e9);
+  const m = Math.floor(n / 1e6) % 1000;
+  const t = Math.floor(n / 1e3) % 1000;
+  const r = n % 1000;
+  if (b) out.push(chunkUa(b, ONES_M_UA), plural(b, 'мільярд', 'мільярди', 'мільярдів'));
+  if (m) out.push(chunkUa(m, ONES_M_UA), plural(m, 'мільйон', 'мільйони', 'мільйонів'));
+  if (t) out.push(chunkUa(t, ONES_F_UA), plural(t, 'тисяча', 'тисячі', 'тисяч'));
+  if (r) out.push(chunkUa(r, ONES_M_UA));
+  return out.join(' ');
+}
+
+export function sumTextUa(n) {
+  const p = moneyParts(n);
+  return `${p.rubStr} (${numberInWordsUa(p.rub)}) гривень ${p.kopStr} копійок`;
+}
+
+export function dateInWordsUa(s) {
+  const { d, m, y } = splitDate(s);
+  return `«${d}» ${MONTHS_GEN_UA[m - 1]} ${y} року`;
+}
+
+export function normalizeCode(input) {
+  const d = String(input ?? '').replace(/\D/g, '');
+  return /^\d{8}(\d{2})?$/.test(d) ? d : null;
 }

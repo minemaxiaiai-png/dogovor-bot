@@ -1,4 +1,4 @@
-import { sumText, dateInWords, groupDigits, plural, addMonths as fmtAddMonths } from './format.js';
+import { sumText, sumTextUa, dateInWords, dateInWordsUa, groupDigits, plural, addMonths as fmtAddMonths } from './format.js';
 
 export const BLANK = '__BLANK__';
 export const has = (x) => x !== undefined && x !== null && x !== '' && x !== BLANK && x !== '-';
@@ -151,5 +151,95 @@ export function partyText(v, p, role) {
 export function signer(v, p) {
   const type = v[`${p}_type`];
   if (type === 'org') return String(v[`${p}_sign`]).split(',')[0].trim();
+  return v[p];
+}
+
+export function sumUa(n) {
+  if (!has(n)) return '______________ (________________________) гривень ___ копійок';
+  return sumTextUa(Number(n));
+}
+
+export function dateWordsUa(s) {
+  if (!has(s)) return '«___» ______________ 20___ року';
+  return dateInWordsUa(s);
+}
+
+export const fCityUa = () => ({ key: 'city', type: 'text', label: 'Місто', hint: 'м. Київ' });
+export const fDateUa = (label = 'Дата підписання документа') => ({ key: 'date', type: 'date', label, hint: 'ДД.ММ.РРРР або «сьогодні»' });
+export const fVatUa = () => ({
+  key: 'vat',
+  type: 'choice',
+  label: 'ПДВ',
+  options: [
+    { value: 'none', label: 'ПДВ не передбачено (єдиний податок)' },
+    { value: 'incl', label: 'У тому числі ПДВ 20%' },
+    { value: 'extra', label: 'Понад ПДВ 20%' },
+  ],
+});
+export const vatTextUa = (v) => (v.vat === 'incl' ? 'у тому числі ПДВ 20%' : v.vat === 'extra' ? 'понад ПДВ 20%' : 'ПДВ не передбачено');
+
+const TYPE_LABEL_UA = { fiz: 'Фізична особа', fop: 'ФОП', tov: 'ТОВ / підприємство' };
+
+export function partyFieldsUa(p, role, opts = {}) {
+  const types = opts.types || ['fiz', 'fop', 'tov'];
+  const fizOnly = types.length === 1 && types[0] === 'fiz';
+  const isFiz = (v) => fizOnly || v[`${p}_type`] === 'fiz';
+  const isBiz = (v) => !fizOnly && !isFiz(v);
+  const isTov = (v) => !fizOnly && v[`${p}_type`] === 'tov';
+  const f = [];
+  if (!fizOnly) {
+    f.push({
+      key: `${p}_type`,
+      type: 'choice',
+      label: `Хто буде стороною «${role}»?`,
+      options: types.map((t) => ({ value: t, label: TYPE_LABEL_UA[t] })),
+    });
+  }
+  f.push({
+    key: p,
+    type: 'text',
+    label: (v) => (isFiz(v) || v[`${p}_type`] === 'fop' ? `ПІБ повністю — «${role}»` : `Найменування — «${role}»`),
+    hint: (v) => (isFiz(v) ? 'Іваненко Іван Іванович' : 'ФОП Іваненко Іван Іванович або ТОВ «Ромашка»'),
+  });
+  f.push({
+    key: `${p}_pass`,
+    type: 'text',
+    when: isFiz,
+    label: `Паспорт — «${role}»`,
+    hint: 'серія КА, № 123456, виданий Шевченківським РВ ГУ ДМС у м. Києві 12.03.2015',
+  });
+  f.push({ key: `${p}_ipn`, type: 'code', when: isFiz, required: false, label: `РНОКПП (ІПН) — «${role}»`, hint: '10 цифр — або пропустіть' });
+  f.push({ key: `${p}_code`, type: 'code', when: isBiz, label: (v) => `${isTov(v) ? 'ЄДРПОУ' : 'РНОКПП'} — «${role}»`, hint: '8 цифр для підприємства, 10 для ФОП' });
+  f.push({
+    key: `${p}_sign`,
+    type: 'text',
+    when: isTov,
+    label: `Хто підписує від «${role}» і на якій підставі`,
+    hint: 'Іваненко Іван Іванович, на підставі Статуту',
+  });
+  f.push({
+    key: `${p}_addr`,
+    type: 'text',
+    label: (v) => (isFiz(v) ? `Адреса реєстрації — «${role}»` : `Адреса — «${role}»`),
+    hint: 'м. Київ, вул. Хрещатик, буд. 1, кв. 10',
+  });
+  return f;
+}
+
+export function partyTextUa(v, p, role) {
+  const type = v[`${p}_type`];
+  const name = v[p];
+  const addr = v[`${p}_addr`];
+  if (type === 'fop' || type === 'tov') {
+    const rep = type === 'tov' ? `, від імені якого діє ${v[`${p}_sign`]}` : ', зареєстрований як фізична особа-підприємець';
+    return `${name}, ${type === 'tov' ? 'ЄДРПОУ' : 'РНОКПП'} ${v[`${p}_code`]}, адреса: ${addr}${rep}, далі — «${role}»`;
+  }
+  const ipn = has(v[`${p}_ipn`]) ? `, РНОКПП ${v[`${p}_ipn`]}` : '';
+  return `${name}, паспорт: ${v[`${p}_pass`]}${ipn}, зареєстрований(а) за адресою: ${addr}, далі — «${role}»`;
+}
+
+export function signerUa(v, p) {
+  const type = v[`${p}_type`];
+  if (type === 'tov') return String(v[`${p}_sign`]).split(',')[0].trim();
   return v[p];
 }

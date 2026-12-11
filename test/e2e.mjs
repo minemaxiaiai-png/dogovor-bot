@@ -27,9 +27,14 @@ const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 const bot = createBot('test');
 await bot.start();
 
-const chatId = 1001;
-const from = { id: chatId, first_name: 'Тест', username: 'tester' };
-const chat = { id: chatId, type: 'private' };
+let chatId = 1001;
+let from = { id: chatId, first_name: 'Тест', username: 'tester' };
+let chat = { id: chatId, type: 'private' };
+const useChat = (id, name) => {
+  chatId = id;
+  from = { id, first_name: name, username: `user${id}` };
+  chat = { id, type: 'private' };
+};
 let cqN = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0;
@@ -101,6 +106,7 @@ async function fillDoc(docId, answers, onStep) {
     const f = getTemplate(s.doc_id).fields[s.step];
     if (onStep) await onStep(f, s);
     if (f.type === 'choice') await click(`a:${f.key}:${answers[f.key] ?? f.options[0].value}`);
+    else if (answers[f.key] === undefined && f.required === false) await click('skip');
     else await sendText(answers[f.key] ?? 'тестовое значение');
   }
   throw new Error('слишком много шагов');
@@ -157,8 +163,10 @@ async function grabDocs(name) {
 try {
   // 1. Старт и бесплатный документ
   await sendText('/start');
-  assert(mock.state.messages.some((m) => m.reply_markup?.inline_keyboard?.length > 0), 'меню показано');
+  assert(mock.state.messages.some((m) => m.reply_markup?.inline_keyboard?.length > 0), 'выбор страны показан');
   assert(getUser(chatId).free_left === 1, 'начислен 1 бесплатный документ');
+  await click('lang:ru');
+  assert(getUser(chatId).lang === 'ru', 'выбран русский язык');
 
   const answersA = {
     city: 'Москва',
@@ -311,6 +319,44 @@ try {
   const card = iq.payload.results[0];
   assert(card.reply_markup.inline_keyboard[0][0].url.includes('ref_1001'), 'в карточке реферальная ссылка');
   assert(card.input_message_content.message_text.includes('бесплатно'), 'в карточке есть условие про бесплатные документы');
+
+  // 9. Украина: выбор страны и документ по праву Украины
+  useChat(2002, 'Тест UA');
+  await sendText('/start');
+  assert(lastMessage().text.includes('Оберіть країну'), 'новому пользователю показан выбор страны');
+  await click('lang:ua');
+  assert(getUser(2002).lang === 'ua', 'украинский язык сохранён');
+  const uaAnswers = {
+    city: 'Київ',
+    date: 'сьогодні',
+    landlord: 'Іваненко Іван Іванович',
+    landlord_pass: 'серія КА, № 123456, виданий Шевченківським РВ ГУ ДМС у м. Києві 12.03.2015',
+    landlord_addr: 'м. Київ, вул. Хрещатик, буд. 5, кв. 3',
+    tenant: 'Петренко Петро Петрович',
+    tenant_pass: 'серія ВВ, № 654321, виданий Личаківським РВ ГУ ДМС у м. Львові 01.02.2018',
+    tenant_addr: 'м. Львів, вул. Січових Стрільців, буд. 7, кв. 11',
+    address: 'м. Київ, вул. Січових Стрільців, буд. 10, кв. 25',
+    area: '54',
+    start_date: '01.01.2027',
+    rent: '15000',
+    pay_day: '10',
+    deposit: '15000',
+    property: 'диван, холодильник, 2 ключі',
+    account: 'картка 4149 6000 1234 5678',
+    extra: 'проживання з тваринами не допускається',
+  };
+  const sUa = await fillDoc('arenda-kvartiry-ua', uaAnswers);
+  assert(sUa.status === 'confirm', 'украинский документ заполнен');
+  await click(`go:${sUa.id}`);
+  files = await grabDocs('arenda-kvartiry-ua');
+  p = await pdfText(files.pdf);
+  d = docxText(files.docx);
+  checkClean(p.text, 'PDF оренди');
+  checkClean(d, 'DOCX оренди');
+  for (const needle of ['ДОГОВІР НАЙМУ ЖИТЛОВОГО ПРИМІЩЕННЯ', 'Іваненко Іван Іванович', 'п’ятнадцять тисяч', 'АКТ ПРИЙМАННЯ-ПЕРЕДАЧІ', 'Сформовано в Telegram-боті']) {
+    assert(p.text.includes(needle), `PDF содержит «${needle}»`);
+    assert(d.includes(needle), `DOCX содержит «${needle}»`);
+  }
 
   console.log(`OK — проверок пройдено: ${checks}`);
   console.log(`Файлы: ${OUT}`);

@@ -1,13 +1,50 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../src/config.js';
-import { templates } from '../src/templates/index.js';
+import { templates, templatesUa } from '../src/templates/index.js';
 import { articles } from '../site/articles.mjs';
+import { articlesUa } from '../site/articles-ua.mjs';
 
+const isUa = process.argv[2] === 'ua';
+const list = isUa ? templatesUa : templates;
+const arts = isUa ? articlesUa : articles;
+const STATE = path.join(config.root, 'promo', isUa ? 'telegraph-ua.json' : 'telegraph.json');
+const OUT = path.join(config.root, 'promo', isUa ? 'telegraph-ua.md' : 'telegraph.md');
 const API = 'https://api.telegra.ph';
-const STATE = path.join(config.root, 'promo', 'telegraph.json');
-const OUT = path.join(config.root, 'promo', 'telegraph.md');
 const botUrl = `https://t.me/${config.botUsername}`;
+const n = config.freeDocs;
+const freeText = isUa
+  ? n === 1
+    ? 'Перший документ безкоштовно.'
+    : `Перші ${n} документи безкоштовно.`
+  : n === 1
+    ? 'Первый документ бесплатно.'
+    : `Первые ${n} документа бесплатно.`;
+const T = isUa
+  ? {
+      need: 'Потрібен документ?',
+      needText: (title) => `Зберіть «${title}» за 2 хвилини в Telegram-боті: PDF і DOCX одразу в чат. `,
+      note: 'Матеріал має довідковий характер і не є юридичною консультацією.',
+      mainText: (brand) => `${brand} збирає готові юридичні документи за правом України прямо в Telegram: відповіли на запитання — отримали PDF для друку та DOCX для правки. ${freeText}`,
+      docs: 'Документи',
+      articles: 'Статті',
+      openBot: 'Відкрити бота',
+      siteLine: 'Сайт із прикладами документів: ',
+      footer: 'Шаблони документів мають інформаційний характер і не є юридичною консультацією.',
+      mainTitle: (brand) => `${brand} — документи за правом України за 2 хвилини в Telegram`,
+    }
+  : {
+      need: 'Нужен документ?',
+      needText: (title) => `Соберите «${title}» за 2 минуты в Telegram-боте: PDF и DOCX сразу в чат. `,
+      note: 'Материал носит справочный характер и не является юридической консультацией.',
+      mainText: (brand) => `${brand} собирает готовые юридические документы прямо в Telegram: ответили на вопросы — получили PDF для печати и DOCX для правки. ${freeText}`,
+      docs: 'Документы',
+      articles: 'Статьи',
+      openBot: 'Открыть бота',
+      siteLine: 'Сайт с примерами документов: ',
+      footer: 'Шаблоны документов носят информационный характер и не являются юридической консультацией.',
+      mainTitle: (brand) => `${brand} — документы за 2 минуты в Telegram`,
+    };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { main: null, articles: {} };
@@ -35,11 +72,11 @@ async function ensureAccount() {
 
 function toNodes(blocks) {
   const nodes = [];
-  let list = [];
+  let listItems = [];
   const flush = () => {
-    if (list.length) {
-      nodes.push({ tag: 'ul', children: list.map((t) => ({ tag: 'li', children: [t] })) });
-      list = [];
+    if (listItems.length) {
+      nodes.push({ tag: 'ul', children: listItems.map((t) => ({ tag: 'li', children: [t] })) });
+      listItems = [];
     }
   };
   for (const b of blocks) {
@@ -47,7 +84,7 @@ function toNodes(blocks) {
       flush();
       nodes.push({ tag: 'h3', children: [b.slice(3)] });
     } else if (b.startsWith('- ')) {
-      list.push(b.slice(2));
+      listItems.push(b.slice(2));
     } else {
       flush();
       nodes.push({ tag: 'p', children: [b] });
@@ -74,22 +111,15 @@ async function publish(account, title, nodes) {
 
 const account = await ensureAccount();
 
-for (const a of articles) {
+for (const a of arts) {
   if (state.articles[a.slug]) continue;
-  const doc = templates.find((t) => t.id === a.doc);
+  const doc = list.find((t) => t.id === a.doc);
   const nodes = [
     { tag: 'p', children: [{ tag: 'em', children: [a.description] }] },
     ...toNodes(a.blocks),
-    { tag: 'h3', children: ['Нужен документ?'] },
-    {
-      tag: 'p',
-      children: [
-        `Соберите «${doc.title}» за 2 минуты в Telegram-боте: PDF и DOCX сразу в чат. `,
-        link(`${botUrl}?start=doc_${doc.id}`, `@${config.botUsername}`),
-        '.',
-      ],
-    },
-    { tag: 'p', children: [{ tag: 'em', children: ['Материал носит справочный характер и не является юридической консультацией.'] }] },
+    { tag: 'h3', children: [T.need] },
+    { tag: 'p', children: [T.needText(doc.title), link(`${botUrl}?start=doc_${doc.id}`, `@${config.botUsername}`), '.'] },
+    { tag: 'p', children: [{ tag: 'em', children: [T.note] }] },
   ];
   state.articles[a.slug] = await publish(account, a.title, nodes);
   save();
@@ -98,20 +128,21 @@ for (const a of articles) {
 
 if (!state.main) {
   const mainNodes = [
-    { tag: 'p', children: [`${config.brand} собирает готовые юридические документы прямо в Telegram: ответили на вопросы — получили PDF для печати и DOCX для правки. Два документа бесплатно.`] },
-    { tag: 'h3', children: ['Документы'] },
-    { tag: 'ul', children: templates.map((t) => ({ tag: 'li', children: [link(`${botUrl}?start=doc_${t.id}`, t.title)] })) },
-    { tag: 'h3', children: ['Статьи'] },
-    { tag: 'ul', children: articles.map((a) => ({ tag: 'li', children: [link(state.articles[a.slug], a.title)] })) },
-    { tag: 'p', children: [link(botUrl, 'Открыть бота')] },
-    { tag: 'p', children: [{ tag: 'em', children: ['Шаблоны документов носят информационный характер и не являются юридической консультацией.'] }] },
+    { tag: 'p', children: [T.mainText(config.brand)] },
+    { tag: 'h3', children: [T.docs] },
+    { tag: 'ul', children: list.map((t) => ({ tag: 'li', children: [link(`${botUrl}?start=doc_${t.id}`, t.title)] })) },
+    { tag: 'h3', children: [T.articles] },
+    { tag: 'ul', children: arts.map((a) => ({ tag: 'li', children: [link(state.articles[a.slug], a.title)] })) },
+    { tag: 'p', children: [T.siteLine, link(`${config.siteUrl}/`, config.siteUrl.replace('https://', '')), '.'] },
+    { tag: 'p', children: [link(botUrl, T.openBot)] },
+    { tag: 'p', children: [{ tag: 'em', children: [T.footer] }] },
   ];
-  state.main = await publish(account, `${config.brand} — документы за 2 минуты в Telegram`, mainNodes);
+  state.main = await publish(account, T.mainTitle(config.brand), mainNodes);
   save();
   console.log(`✓ главная: ${state.main}`);
 }
 
-const md = ['# Telegraph', '', `Главная страница: ${state.main}`, '', ...articles.map((a) => `- [${a.title}](${state.articles[a.slug]})`), ''].join('\n');
+const md = ['# Telegraph', '', `Главная страница: ${state.main}`, '', ...arts.map((a) => `- [${a.title}](${state.articles[a.slug]})`), ''].join('\n');
 fs.writeFileSync(OUT, md);
-console.log(`Опубликовано статей: ${Object.keys(state.articles).length} из ${articles.length}`);
+console.log(`Опубликовано статей: ${Object.keys(state.articles).length} из ${arts.length}`);
 console.log(`Ссылки: ${OUT}`);
