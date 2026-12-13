@@ -115,14 +115,14 @@
   const errors = (f) => {
     const e = {};
     if (f.mode === 'link') {
-      if (!isOlxLink(f.url)) e.url = 'Потрібне посилання саме на olx.ua — з адресом сайту на початку.';
+      if (!isOlxLink(f.url)) e.url = 'Потрібне посилання на olx.ua.';
     } else if (letters(f.q) < 2) {
-      e.q = 'Впиши, що шукати, напр. «перфоратор makita».';
+      e.q = 'Впиши товар.';
     }
     ['mine', 'min', 'max'].forEach((k) => {
-      if (clean(f[k], 24) && money(f[k]) === null) e[k] = 'Це поле — число в гривнях, напр. 949.';
+      if (clean(f[k], 24) && money(f[k]) === null) e[k] = 'Число в гривнях.';
     });
-    if (f.every && !EVERY[f.every]) e.every = 'Такого інтервалу немає — обери з кнопок.';
+    if (f.every && !EVERY[f.every]) e.every = 'Обери інтервал.';
     return e;
   };
 
@@ -164,12 +164,12 @@
       return {
         text: u
           ? `${clean(f.label, 60) || 'Точка за посиланням'} · OLX${money(f.mine) !== null ? ` · твоя ${hr(f.mine)}` : ''}`
-          : 'Встав посилання на оголошення чи пошук OLX — назву для себе можна додати нижче.',
+          : '',
         url: u,
       };
     }
     const q = clean(f.q, 120);
-    if (!letters(q)) return { text: 'Впиши хоч одне слово назвою товару…', url: '' };
+    if (!letters(q)) return { text: '', url: '' };
     let lo = money(f.min);
     let hi = money(f.max);
     if (lo && hi && lo > hi) [lo, hi] = [hi, lo];
@@ -207,12 +207,11 @@
 
   const el = {};
   ['title', 'warn', 'modes', 'pane-search', 'pane-link', 'card-frame', 'q', 'url', 'label', 'mine', 'min', 'max', 'state',
-    'preview-line', 'preview-url', 'send', 'reset', 'done', 'done-title', 'done-text',
-    'e-q', 'e-url', 'e-mine', 'e-min', 'e-every', 'q-chips', 'frame-chips', 'fresh-chips', 'every-chips'].forEach((id) => {
+    'preview', 'preview-line', 'preview-url', 'send', 'reset', 'done', 'done-title', 'done-text',
+    'e-q', 'e-url', 'e-mine', 'e-min', 'e-every', 'frame-chips', 'fresh-chips', 'every-chips'].forEach((id) => {
     el[id] = doc.getElementById(id);
   });
 
-  const SUGGEST = ['айфон 8', 'перфоратор makita 800-1500', 'інвертор 5 кВт до 20тис', 'дитячий велосипед', 'термос 1 л'];
   const FRESH_ORDER = ['day', 'd3', 'd7', 'd30'];
   const EVERY_ORDER = ['fast', 'normal', 'hour', 'slow', 'day'];
 
@@ -260,22 +259,18 @@
   };
 
   // Швидкі рамки від своєї ціни — саме заради цього продавець і відкриває це вікно.
+  // Без своєї ціни підставляти нічого: довільні рамки лише заважають.
   const frameChips = () => {
     const host = el['frame-chips'];
     if (!host) return;
     const mine = money(f.mine);
     const out = mine === null
-      ? [
-          { text: 'до 500', set: { min: '', max: '500' } },
-          { text: '500–2000', set: { min: '500', max: '2000' } },
-          { text: '2000–10000', set: { min: '2000', max: '10000' } },
-          { text: 'від 10000', set: { min: '10000', max: '' } },
-        ]
+      ? []
       : [
           { text: 'дешевші за мою', sub: 'до ' + hr(mine - 1), set: { min: '', max: String(mine - 1) } },
           { text: '−10%', sub: hr(Math.round(mine * 0.9)), set: { min: '', max: String(Math.round(mine * 0.9)) } },
           { text: '±20%', sub: `${hr(Math.round(mine * 0.8))} – ${hr(Math.round(mine * 1.2))}`, set: { min: String(Math.round(mine * 0.8)), max: String(Math.round(mine * 1.2)) } },
-          { text: 'без рамки', sub: 'уся видача', set: { min: '', max: '' } },
+          { text: 'без рамки', set: { min: '', max: '' } },
         ];
     host.textContent = '';
     out.forEach((it) => {
@@ -313,6 +308,8 @@
     const p = preview(f);
     if (el['preview-line']) el['preview-line'].textContent = p.text;
     if (el['preview-url']) el['preview-url'].textContent = p.url;
+    // Порожнє превʼю не показуємо: порожній блок — це теж текст, якого не треба.
+    if (el.preview) el.preview.hidden = !p.text && !p.url;
     const bad = errors(f);
     if (el['e-q']) el['e-q'].textContent = touched.q ? bad.q || '' : '';
     if (el['e-url']) el['e-url'].textContent = touched.url ? bad.url || '' : '';
@@ -374,7 +371,7 @@
       buzz('success');
       tg.sendData(JSON.stringify(p));
       drop();
-      showDone(f.id ? 'Зміни надіслали' : 'Точку надіслали', 'Можеш закрити вікно — бот створить точку в чаті за секунду й одразу зніме першу ціну.');
+      showDone(f.id ? 'Зміни надіслали' : 'Точку надіслали', '');
       setTimeout(() => {
         try {
           tg.close();
@@ -468,11 +465,6 @@
         render();
       });
     }
-    mount(el['q-chips'], SUGGEST.map((s) => ({ text: s, value: s })), () => f.q, (v) => {
-      f.q = v;
-      if (el.q) el.q.value = v;
-      touched.q = true;
-    });
     mount(el['fresh-chips'], FRESH_ORDER.map((k) => ({ text: FRESH_LABEL[k], value: k })), () => f.fresh, (v) => {
       f.fresh = v;
     });
