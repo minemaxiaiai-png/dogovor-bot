@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Точка ціни — налаштування</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* Без зовнішніх шрифтів і картинок: вікно має відкриватися миттєво й у метро. */
+:root {
+  --bg: #0d1620;
+  --panel: #141f2b;
+  --panel-2: #1a2735;
+  --line: #24384a;
+  --ink: #eef4f8;
+  --ink-2: #9fb3c4;
+  --accent: #6ad011;
+  --accent-ink: #06210a;
+  --warn: #ffb84d;
+  --bad: #ff6b6b;
+  --r: 14px;
+  --shadow: 0 12px 30px rgba(0, 0, 0, .35);
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --panel-2: #f0f4f7;
+  --line: #dbe3ea;
+  --ink: #12202c;
+  --ink-2: #5d7286;
+  --accent: #4faa0b;
+  --accent-ink: #ffffff;
+  --shadow: 0 10px 26px rgba(18, 32, 44, .12);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: radial-gradient(120% 80% at 12% -10%, #1d3446 0%, var(--bg) 55%) fixed;
+  color: var(--ink);
+  font: 500 16px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, 'Helvetica Neue', sans-serif;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+}
+/* Світла тема не успадковує синє сяйво темної: під неї своє, інакше кут лишається темним. */
+:root[data-theme='light'] body { background: radial-gradient(120% 80% at 12% -10%, #d8e6f2 0%, var(--bg) 55%) fixed; }
+main { max-width: 560px; margin: 0 auto; padding: 14px 14px 0; counter-reset: step; }
+header { padding: 12px 2px 14px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  padding: 5px 10px; border-radius: 999px;
+}
+h1 { margin: 10px 0 4px; font-size: 26px; letter-spacing: -.02em; }
+.sub { margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 400; }
+.card {
+  background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+  border: 1px solid var(--line); border-radius: var(--r);
+  padding: 14px; margin: 0 0 12px; box-shadow: var(--shadow);
+}
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.card-head h2 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+.card-head .tail { margin-left: auto; font-size: 12px; color: var(--ink-2); font-weight: 400; text-align: right; }
+.num {
+  flex: 0 0 24px; height: 24px; border-radius: 8px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
+  font-size: 13px; font-weight: 800;
+}
+/* Номер рахується сам: прибери картку в режимі посилання — і решта перенумерується без бреші. */
+.card { counter-increment: step; }
+.num::before { content: counter(step); }
+label.field { display: block; margin: 0 0 12px; }
+label.field:last-child { margin-bottom: 0; }
+label.field > span, .lab { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; font-weight: 600; }
+input[type='text'], input[type='url'], textarea {
+  width: 100%; display: block; color: var(--ink); font: inherit; font-size: 17px;
+  background: rgba(0, 0, 0, .18); border: 1px solid var(--line); border-radius: 12px;
+  padding: 13px 14px; transition: border-color .15s, background .15s;
+}
+:root[data-theme='light'] input, :root[data-theme='light'] textarea { background: #fff; }
+textarea { min-height: 62px; resize: vertical; line-height: 1.4; }
+input:focus, textarea:focus { outline: none; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--ink-2) 70%, transparent); }
+.money { position: relative; }
+.money input { padding-right: 46px; }
+.money::after {
+  content: '\20B4'; position: absolute; right: 15px; bottom: 14px;
+  color: var(--ink-2); font-size: 17px; pointer-events: none;
+}
+.row { display: flex; gap: 10px; align-items: flex-end; }
+.row > * { flex: 1; min-width: 0; }
+.dash { flex: 0 0 auto; color: var(--ink-2); padding-bottom: 15px; }
+.hint { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); font-weight: 400; }
+.hint b { color: var(--ink); font-weight: 700; }
+.err { margin: 8px 0 0; font-size: 13px; color: var(--bad); font-weight: 600; min-height: 0; }
+.err:empty { display: none; }
+.seg, .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg { background: rgba(0, 0, 0, .22); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+:root[data-theme='light'] .seg { background: var(--panel-2); }
+.seg button, .chip {
+  border: 1px solid transparent; border-radius: 9px; cursor: pointer; font: inherit;
+  color: var(--ink-2); background: transparent; padding: 9px 12px; font-size: 14px; font-weight: 700;
+  transition: color .15s, background .15s, border-color .15s, transform .08s;
+  touch-action: manipulation;
+}
+.seg button[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+.chip { background: rgba(0, 0, 0, .2); border-color: var(--line); color: var(--ink); font-weight: 600; }
+:root[data-theme='light'] .chip { background: #fff; }
+.chip:active, button:active { transform: scale(.97); }
+.chip[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); }
+.chip .k { display: block; font-size: 11px; color: var(--ink-2); font-weight: 500; }
+.chips.tight { margin-top: 10px; }
+.switch { display: flex; align-items: center; gap: 12px; padding: 11px 2px 3px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch .track { flex: 0 0 46px; height: 28px; border-radius: 999px; background: var(--line); position: relative; transition: background .18s; }
+.switch .track::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .18s;
+}
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(18px); }
+.switch .txt { font-size: 15px; }
+.switch .txt small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.preview {
+  border: 1px dashed var(--line); border-radius: var(--r); padding: 13px 14px; margin: 2px 0 14px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.preview .lab { margin-bottom: 4px; }
+.preview p { margin: 0; font-size: 15px; }
+.preview .url {
+  display: block; margin-top: 8px; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ink-2); word-break: break-all;
+}
+footer.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(14px); border-top: 1px solid var(--line);
+}
+.bar-inner { max-width: 560px; margin: 0 auto; display: flex; gap: 10px; }
+button.go {
+  flex: 1; border: 0; border-radius: 13px; cursor: pointer; font: inherit;
+  background: var(--accent); color: var(--accent-ink); font-size: 17px; font-weight: 800;
+  padding: 15px 16px; letter-spacing: .01em; transition: opacity .15s, transform .08s;
+}
+button.go[disabled] { opacity: .45; }
+button.ghost {
+  flex: 0 0 auto; border: 1px solid var(--line); border-radius: 13px; background: var(--panel);
+  color: var(--ink); font: inherit; font-weight: 700; font-size: 15px; padding: 15px 14px; cursor: pointer;
+}
+.warn {
+  margin: 12px 0 0; padding: 11px 12px; border-radius: 12px; font-size: 13px;
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); color: var(--ink);
+}
+.done {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent); text-align: center;
+}
+.done .box { max-width: 380px; }
+.done .mark {
+  width: 74px; height: 74px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); font-size: 36px;
+}
+.done h3 { margin: 0 0 8px; font-size: 22px; }
+.done p { margin: 0; color: var(--ink-2); }
+[hidden] { display: none !important; }
+@media (max-width: 380px) { h1 { font-size: 23px; } .card { padding: 13px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="badge">OLX&nbsp;·&nbsp;ціни конкурентів</span>
+    <h1 id="title">Нова точка</h1>
+    <p class="sub">Заповни поля — бот сам складе пошук, перечитуватиме видачу й приноситиме свіжі оголошення альбомом із фото.</p>
+    <div class="warn" id="warn" hidden>Вікно відкрито не в Telegram: дані не дійдуть боту. Відкривай кнопку з листа бота — або скопіюй JSON і надішли йому в чат.</div>
+  </header>
+
+  <section class="card">
+    <div class="card-head"><span class="num"></span><h2>За чим стежити</h2><span class="tail">слова або<br>посилання</span></div>
+    <div class="seg" id="modes" role="tablist">
+      <button type="button" role="tab" data-mode="search" aria-selected="true">За пошуком</button>
+      <button type="button" role="tab" data-mode="link" aria-selected="false">За посиланням</button>
+    </div>
+    <div id="pane-search">
+      <label class="field">
+        <span>Товар — як говориш</span>
+        <textarea id="q" maxlength="120" placeholder="перфоратор makita 800-1500 грн" autocomplete="off"></textarea>
+      </label>
+      <div class="chips" id="q-chips"></div>
+      <p class="hint">Можна одразу рамку й стан: <b>«інвертор 5 кВт до 20тис, тільки нові»</b>. Мотлох («на запчастини», розбите) і супутні речі (чохли, деталі) бот прибирає з видачі.</p>
+      <p class="err" id="e-q"></p>
+    </div>
+    <div id="pane-link" hidden>
+      <label class="field">
+        <span>Посилання OLX</span>
+        <input type="text" id="url" inputmode="url" placeholder="https://www.olx.ua/d/uk/obyavlenie/...-i123456789.html" autocapitalize="off" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">
+        <span>Як назвати точку для себе</span>
+        <input type="text" id="label" maxlength="60" placeholder="термоси — мій товар" autocomplete="off">
+      </label>
+      <p class="hint">Картка товару чи сторінка пошуку — бот розрізняє сам. Рамки ціни окремо немає: фільтр уже всередині адреси, яку ти вставив. На інші майданчики не реагує — там фільтр ціни віддає відповідь лише браузеру.</p>
+      <p class="err" id="e-url"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="num"></span><h2>Твоя ціна</h2><span class="tail">для «хто дешевший»</span></div>
+    <label class="field">
+      <div class="money"><input type="text" id="mine" inputmode="decimal" placeholder="949" autocomplete="off"></div>
+    </label>
+    <p class="hint">Бот порахує, скільки оголошень сидить під тобою, і напише, коли хтось пережене. Без цієї ціни можна обійтись — тоді буде просто свіжак і найдешевші.</p>
+    <p class="err" id="e-mine"></p>
+  </section>
+
+  <section class="card" id="card-frame">
+    <div class="card-head"><span class="num"></span><h2>Рамка ціни</h2><span class="tail">зріже видачу</span></div>
+    <div class="row">
+      <label class="field"><span>від</span><div class="money"><input type="text" id="min" inputmode="decimal" placeholder="800" autocomplete="off"></div></label>
+      <span class="dash">—</span>
+      <label class="field"><span>до</span><div class="money"><input type="text" id="max" inputmode="decimal" placeholder="1500" autocomplete="off"></div></label>
+    </div>
+    <div class="chips tight" id="frame-chips"></div>
+    <p class="hint">Можна не заповнювати: тоді точка ловить узагальнену видачу без рамки.</p>
+    <p class="err" id="e-min"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="num"></span><h2>Яке вважати свіжим</h2></div>
+    <div class="chips" id="fresh-chips"></div>
+    <label class="switch">
+      <input type="checkbox" id="state">
+      <span class="track"></span>
+      <span class="txt">Лише новий стан<small>для товару з магазину: б/в у видачі не рахуємо</small></span>
+    </label>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span class="num"></span><h2>Перевіряти</h2><span class="tail">тариф обмежує</span></div>
+    <div class="chips" id="every-chips"></div>
+    <p class="err" id="e-every"></p>
+  </section>
+
+  <section class="preview">
+    <span class="lab">Що вийде</span>
+    <p id="preview-line">Впиши хоч одне слово назвою товару…</p>
+    <span class="url" id="preview-url"></span>
+  </section>
+</main>
+
+<footer class="bar">
+  <div class="bar-inner">
+    <button type="button" class="ghost" id="reset" hidden>Скинути</button>
+    <button type="button" class="go" id="send" disabled>Створити точку</button>
+  </div>
+</footer>
+
+<div class="done" id="done" hidden>
+  <div class="box">
+    <div class="mark">&#10003;</div>
+    <h3 id="done-title">Надіслали боту</h3>
+    <p id="done-text">Можеш закрити це вікно — точка зʼявиться в чаті за секунду, перший зріз бот зніме просто зараз.</p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
