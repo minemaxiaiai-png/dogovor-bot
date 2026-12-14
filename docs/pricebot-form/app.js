@@ -357,17 +357,22 @@
     });
   };
 
+  // sendData Telegram приймає лише від вікна, відкритого кнопкою клавіатури. Інлайн-кнопка
+  // й кнопка меню теж відкривають вікно (і дають query_id), але дані назад боту не віддають —
+  // там лишається копіювання рядка в чат.
+  const canSend = () => !!(tg && tg.sendData && !(tg.initDataUnsafe && tg.initDataUnsafe.query_id));
+
   function submit() {
     const p = payload(f);
     if (!p) {
-      ['q', 'url', 'mine', 'min', 'max'].forEach((k) => {
+      ['q', 'url', 'mine', 'max', 'min'].forEach((k) => {
         touched[k] = true;
       });
       render();
       buzz('error');
       return;
     }
-    if (tg && tg.sendData) {
+    if (canSend()) {
       buzz('success');
       tg.sendData(JSON.stringify(p));
       drop();
@@ -388,7 +393,8 @@
         done(new Error('clipboard'));
       }
     };
-    copy(() => showDone('Вікно відкрито поза Telegram', 'Скопіюй і надішли цей рядок ботові в чат:\n\n' + text));
+    const why = tg ? 'Відкрий форму кнопкою під полем вводу. Або скопіюй і надішли боту:' : 'Скопіюй і надішли боту:';
+    copy(() => showDone(tg ? 'Так дані не дійдуть' : 'Вікно відкрито поза Telegram', why + '\n\n' + text));
     buzz('warning');
   }
 
@@ -440,7 +446,10 @@
         } catch (e) {}
       }
     }
-    if (el.warn) el.warn.hidden = !!(tg && tg.sendData);
+    if (el.warn) {
+      el.warn.hidden = canSend();
+      if (tg && !canSend()) el.warn.textContent = 'Відкрий форму кнопкою під полем вводу (/new).';
+    }
     if (el.title) el.title.textContent = params.id ? `Точка ${params.id}` : 'Нова точка';
 
     if (el.modes) {
